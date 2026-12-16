@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TapIsle · 键屿</title>
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiI+CjxkZWZzPgogPGxpbmVhckdyYWRpZW50IGlkPSJvIiB4MT0iLjE2IiB5MT0iMCIgeDI9Ii43MiIgeTI9IjEiPgogIDxzdG9wIHN0b3AtY29sb3I9IiM1OWNlZmYiLz48c3RvcCBvZmZzZXQ9Ii40OCIgc3RvcC1jb2xvcj0iIzIxNzhmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzE2M2VkNiIvPgogPC9saW5lYXJHcmFkaWVudD4KIDxsaW5lYXJHcmFkaWVudCBpZD0iaSIgeDI9IjAiIHkyPSIxIj4KICA8c3RvcCBzdG9wLWNvbG9yPSIjZmZmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjYzRlY2ZmIi8+CiA8L2xpbmVhckdyYWRpZW50PgogPGxpbmVhckdyYWRpZW50IGlkPSJzIiB4Mj0iLjgiIHkyPSIuNTUiPgogIDxzdG9wIHN0b3AtY29sb3I9IiMwOTJjYmUiIHN0b3Atb3BhY2l0eT0iLjUyIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMDkyY2JlIiBzdG9wLW9wYWNpdHk9IjAiLz4KIDwvbGluZWFyR3JhZGllbnQ+CiA8Y2xpcFBhdGggaWQ9ImMiPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzIiLz48L2NsaXBQYXRoPgo8L2RlZnM+CjxnIGNsaXAtcGF0aD0idXJsKCNjKSI+CiA8cmVjdCB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgZmlsbD0idXJsKCNvKSIvPgogPHBhdGggZD0iTTAgMTAzIFEyOCA3MSA2OSA3MiBUMTI4IDUwIFYxMjhIMFoiIGZpbGw9IiMwODJiYzAiIG9wYWNpdHk9Ii4xNyIvPgogPHBhdGggZD0iTTIzIDUxTDEwNSAzMUwxNDMgNzJWMTMwSDc3TDQyIDk1TDU0IDcwWiIgZmlsbD0idXJsKCNzKSIvPgogPHBhdGggZD0iTTQxIDI5SDEwMVExMDggMjkgMTA1IDM2TDEwMSA0NVE5OCA1MSA5MSA1MUgyOFEyMSA1MSAyNCA0NEwyOCAzNVEzMSAyOSA0MSAyOVoiIGZpbGw9IndoaXRlIi8+CiA8cGF0aCBkPSJNNTcgNTdIODFMNjUgOTNRNjIgMTAwIDU0IDEwMEg0NFEzNyAxMDAgNDAgOTNaIiBmaWxsPSJ1cmwoI2kpIi8+CiA8cGF0aCBkPSJNODggNjFROTAgNTcgOTQgNTdIMTA0UTEwOSA1NyAxMDcgNjJMMTAwIDc3UTk4IDgxIDk0IDgxSDg0UTc5IDgxIDgxIDc2WiIgZmlsbD0iIzYwZmZlMCIvPgo8L2c+Cjwvc3ZnPg0K">
+<style>
+:root{--ink:#112845;--soft:#506786;--blue:#145bda;--pale:#edf4ff;--line:#d7e4f5}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(125deg,#dceaff 0%,#f6faff 48%,#e6f5ff);min-height:100vh;color:var(--ink);font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+button,input,textarea,a{font:inherit;color:inherit;min-width:0;max-width:100%}
+button,.btn{border:0;cursor:pointer;touch-action:manipulation;transition:background-color .14s,transform .14s}
+button:active:not(:disabled){transform:scale(.975)}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid #3171ea;outline-offset:3px}
+.app{max-width:820px;margin:auto}
+.header,.row,.file,.tabs button,.tabs,.brand,.login-mask{display:flex;align-items:center;gap:12px}
+.header{grid-column:1/-1;flex-wrap:wrap;gap:10px;padding:0 0 10px}
+.logo,.login-card strong:before{background:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiI+CjxkZWZzPgogPGxpbmVhckdyYWRpZW50IGlkPSJvIiB4MT0iLjE2IiB5MT0iMCIgeDI9Ii43MiIgeTI9IjEiPgogIDxzdG9wIHN0b3AtY29sb3I9IiM1OWNlZmYiLz48c3RvcCBvZmZzZXQ9Ii40OCIgc3RvcC1jb2xvcj0iIzIxNzhmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzE2M2VkNiIvPgogPC9saW5lYXJHcmFkaWVudD4KIDxsaW5lYXJHcmFkaWVudCBpZD0iaSIgeDI9IjAiIHkyPSIxIj4KICA8c3RvcCBzdG9wLWNvbG9yPSIjZmZmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjYzRlY2ZmIi8+CiA8L2xpbmVhckdyYWRpZW50PgogPGxpbmVhckdyYWRpZW50IGlkPSJzIiB4Mj0iLjgiIHkyPSIuNTUiPgogIDxzdG9wIHN0b3AtY29sb3I9IiMwOTJjYmUiIHN0b3Atb3BhY2l0eT0iLjUyIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMDkyY2JlIiBzdG9wLW9wYWNpdHk9IjAiLz4KIDwvbGluZWFyR3JhZGllbnQ+CiA8Y2xpcFBhdGggaWQ9ImMiPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzIiLz48L2NsaXBQYXRoPgo8L2RlZnM+CjxnIGNsaXAtcGF0aD0idXJsKCNjKSI+CiA8cmVjdCB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgZmlsbD0idXJsKCNvKSIvPgogPHBhdGggZD0iTTAgMTAzIFEyOCA3MSA2OSA3MiBUMTI4IDUwIFYxMjhIMFoiIGZpbGw9IiMwODJiYzAiIG9wYWNpdHk9Ii4xNyIvPgogPHBhdGggZD0iTTIzIDUxTDEwNSAzMUwxNDMgNzJWMTMwSDc3TDQyIDk1TDU0IDcwWiIgZmlsbD0idXJsKCNzKSIvPgogPHBhdGggZD0iTTQxIDI5SDEwMVExMDggMjkgMTA1IDM2TDEwMSA0NVE5OCA1MSA5MSA1MUgyOFEyMSA1MSAyNCA0NEwyOCAzNVEzMSAyOSA0MSAyOVoiIGZpbGw9IndoaXRlIi8+CiA8cGF0aCBkPSJNNTcgNTdIODFMNjUgOTNRNjIgMTAwIDU0IDEwMEg0NFEzNyAxMDAgNDAgOTNaIiBmaWxsPSJ1cmwoI2kpIi8+CiA8cGF0aCBkPSJNODggNjFROTAgNTcgOTQgNTdIMTA0UTEwOSA1NyAxMDcgNjJMMTAwIDc3UTk4IDgxIDk0IDgxSDg0UTc5IDgxIDgxIDc2WiIgZmlsbD0iIzYwZmZlMCIvPgo8L2c+Cjwvc3ZnPg0K") center/contain no-repeat;box-shadow:inset 0 1px 1px #ffffff94,0 5px 12px #255eaa20;color:white;display:inline-grid;place-items:center;width:42px;height:42px;border-radius:13px;font-weight:750;font-size:24px}
+.brand h1,.brand p,h2,p{margin:0}
+.brand h1{font-size:23px;letter-spacing:-.8px}
+.brand p{font-size:14px;color:var(--soft);border-left:1px solid #bdd0eb;padding-left:12px}
+.pill{margin-left:auto;border-radius:30px;padding:6px 12px;color:var(--soft);font-size:13px;background:#fff}
+.pill:before{content:"";display:inline-block;border-radius:50%;width:7px;height:7px;background:currentColor;margin-right:6px}
+.pill.on{color:#047655;background:#edfff8}
+.tabs{gap:6px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.tabs button{background:transparent;width:100%;border-radius:13px;padding:14px 16px;font-weight:600;color:var(--soft)}
+.tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.tabs button.on,.btn.primary{background:var(--blue);color:#fff}
+.card,.login-card{padding:24px;border-radius:22px;background:linear-gradient(120deg,#fffffffa,#ffffffce);border:1px solid white;box-shadow:0 6px 24px #2e61920b,0 0 0 1px #cedff581}
+.card+.card{margin-top:18px}
+h2{font-size:19px;letter-spacing:.02em;margin-bottom:14px}
+.hint,.muted,.empty{font-size:14px;color:var(--soft)}
+.hint{margin-bottom:16px}
+.empty{grid-column:1/-1;text-align:center;padding:24px 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,165px),1fr));gap:12px}
+.tile{display:flex;align-items:start;flex-direction:column;justify-content:space-between;gap:14px;text-align:left;background:linear-gradient(135deg,#f5f9ff,#eaf2ff);border:1px solid #d6e5fa;border-radius:15px;padding:16px;min-height:106px;overflow-wrap:anywhere}
+.tile b,.tile small{max-width:100%;white-space:normal}
+.tile small{font:600 12px/1.5 ui-monospace,monospace;padding:3px 7px;border-radius:6px;background:#fff;color:var(--blue)}
+.tile small:empty{display:none}
+.tile.off{color:var(--soft);background:#f3f5f9;border-color:#e3e9f3}
+.tile.off small{color:var(--soft)}
+#apps .tile{background:white;min-height:68px;flex-direction:row;align-items:center}
+#apps .tile b{min-width:0}
+#apps .tile small{font-size:18px;padding:0}
+.row,.file{flex-wrap:wrap}
+.file{padding:12px 0;border-bottom:1px solid var(--line)}
+.file span{flex:1 1 160px;min-width:0}
+input,textarea,.btn{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 15px;font-size:15px;min-height:46px}
+input,textarea{width:100%;font-size:16px}
+textarea{min-height:200px;resize:vertical}
+.btn{font-weight:600;text-decoration:none;font-size:14px}
+.btn.primary{border-color:var(--blue)}
+#find{margin-bottom:18px;padding:14px 18px;border-radius:16px}
+#fileInput{flex:1 1 200px}
+.login-mask{position:fixed;inset:0;overflow:auto;padding:18px}
+.login-card{margin:auto;width:min(100%,390px);padding:28px}
+.login-card strong{display:flex;align-items:center;gap:10px;margin-bottom:28px;font-size:21px}
+.login-card strong:before{content:""}
+.login-card input{text-align:center;font-size:22px;letter-spacing:.22em;font-variant-numeric:tabular-nums}
+.login-card button{width:100%;margin-top:14px}
+.err{color:#b21b36;font-size:14px;margin-top:10px}
+.toast{position:fixed;z-index:5;bottom:calc(28px + env(safe-area-inset-bottom));left:50%;width:max-content;max-width:92%;pointer-events:none;transform:translate(-50%,8px);opacity:0;transition:.16s;color:white;background:#102849;padding:11px 18px;border-radius:15px}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+[hidden],.hidden{display:none!important}
+@media(hover:hover){.tile:hover,.btn:not(.primary):hover,.tabs button:not(.on):hover{box-shadow:inset 0 0 0 1px #86b6ff;background:#edf5ff}}
+.app{padding:calc(18px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) calc(116px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+ .tabs{max-width:820px;margin:auto;isolation:isolate}
+ .tabs::before{content:"";position:absolute;top:8px;bottom:calc(8px + env(safe-area-inset-bottom));left:0;transform:translateX(var(--x));width:var(--w,0);border-radius:13px;background:var(--pale);z-index:-1;transition:transform .14s ease-out}
+ .tabs.sliding::before{transition:none}
+ .tabs button{flex:1 1 0;touch-action:pan-y}
+ .tabs button:active{transform:none}
+ .tabs.sliding button{color:var(--soft)}
+ .tabs.sliding button.hovered{color:var(--blue)}
+ .header{padding-bottom:18px}.brand p{display:none}
+ .tabs{position:fixed;top:auto;bottom:0;left:0;right:0;padding:8px max(10px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));background:#ffffffed;backdrop-filter:blur(10px);border-top:1px solid var(--line);flex-direction:row;z-index:4}
+ .tabs button{flex-direction:column;gap:4px;font-size:13px;padding:8px 3px}
+ .tabs button.on{color:var(--blue);background:transparent}
+ @media(max-height:480px){.tabs button{flex-direction:row;justify-content:center;min-height:44px}.tabs svg{display:none}}
+ .toast{bottom:calc(94px + env(safe-area-inset-bottom))}
+@media(max-width:520px){
+ .card{padding:16px}.grid{gap:9px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .tile{padding:12px}.row .btn{flex:1 1 108px}.row .primary{flex-basis:100%}
+}
+@media(prefers-reduced-motion:no-preference){section:not(.hidden){animation:enter .16s ease-out}@keyframes enter{from{opacity:.72;transform:translateY(5px)}}}
+@media(prefers-reduced-motion:reduce){*,*::before{transition:none!important}button:active{transform:none!important}}
+
+.language{font:inherit;font-size:14px;min-height:40px;max-width:100%;padding:5px 8px;background:#f6faff;color:var(--ink);border:1px solid var(--line);border-radius:14px}
+.login-card .language{float:right;margin-bottom:12px}
+.login-card h2{clear:both}
+.header .language{margin-left:auto}
+.header .pill{margin-left:0}
+html[lang=en] .login-card input::placeholder{letter-spacing:0;font-size:17px}
+html[lang=en] .btn{white-space:normal;overflow-wrap:normal;line-height:1.35}
+html[lang=en] .tile b{word-break:normal;overflow-wrap:anywhere}
+@media(max-width:420px){.header .logo{display:none}.brand h1{font-size:20px}.header{gap:6px}.pill{padding:5px 7px}.login-card{padding:20px}.login-card strong{font-size:18px}.login-card strong:before{display:none}.tabs button{font-size:12px}}
+@media(min-width:800px){.grid{grid-template-columns:repeat(auto-fit,minmax(172px,1fr))}.tabs{max-width:620px;margin:auto;bottom:14px;border:1px solid #fff;border-radius:40px;box-shadow:0 6px 20px #12386612}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <div class="logo" aria-hidden="true"></div>
+    <div class="brand"><h1>TapIsle</h1><p>网页遥控器</p></div>
+    <select class="language" aria-label="语言"><option value="system">跟随系统</option><option value="zh">中文</option><option value="en">English</option></select>
+    <div id="connPill" class="pill">未连接</div>
+  </div>
+
+  <div class="tabs">
+    <button data-tab="quick" class="on"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h7v7H3z M14 4h7v7h-7z M3 15h7v6H3z M14 15h7v6h-7z"/></svg>快捷操作</button>
+    <button data-tab="text"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h4"/></svg>文本互传</button>
+    <button data-tab="files"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v11H3z M3 12h18"/></svg>文件互传</button>
+  </div>
+
+  <section id="tab-quick">
+    <input type="search" id="find" aria-label="搜索" placeholder="搜索快捷键、组合键或应用">
+    <div class="card">
+      <h2>电脑快捷键</h2>
+
+      <div id="hotkeys" class="grid"><div class="empty">连接后显示</div></div>
+    </div>
+    <div class="card" id="protection" hidden>
+      <h2>独立保护</h2>
+      <div id="guardKeys" class="grid"></div>
+    </div>
+    <div class="card">
+      <h2>应用标签</h2>
+
+      <div id="apps" class="grid"><div class="empty">连接后显示</div></div>
+    </div>
+  </section>
+
+  <section id="tab-text" class="hidden">
+    <div class="card">
+      <h2>文本传输</h2>
+      <textarea aria-label="传输文本" id="text" placeholder="输入或粘贴文本..."></textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary" id="sendText">发送到电脑剪贴板</button>
+        <button class="btn" id="pasteText">粘贴到电脑当前窗口</button>
+        <button class="btn" id="getClip">读取电脑剪贴板</button>
+        <button class="btn" id="pullText">接收电脑文本</button>
+        <button class="btn" id="clearText">清空</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-files" class="hidden">
+    <div class="card">
+      <h2>WiFi 文件互传</h2>
+      <p class="hint">只显示本次网页会话与这台电脑之间的传输，不会列出电脑上的文件夹。</p>
+      <div class="row"><input id="fileInput" type="file" style="padding:8px"><button class="btn primary" id="uploadBtn">上传</button></div>
+    </div>
+    <div class="card">
+      <h2>传输记录</h2>
+      <div id="transferList"><div class="empty">还没有传输</div></div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="clearTransfers">清空记录</button></div>
+    </div>
+  </section>
+</div>
+<div id="loginMask" class="login-mask hidden">
+  <div class="login-card">
+    <select class="language" aria-label="语言"><option value="system">跟随系统</option><option value="zh">中文</option><option value="en">English</option></select><strong>TapIsle · 键屿</strong><h2>连接这台电脑</h2>
+    <p class="hint">请在可信 Wi-Fi 下使用。输入电脑「互联」页的 6 位配对码，重启电脑端或重置配对后需重新输入。</p>
+    <input aria-label="6 位配对码" id="loginCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 位配对码">
+    <button class="btn primary" id="loginBtn">连接</button>
+    <p role="alert" class="err" id="loginError"></p>
+  </div>
+</div>
+<div role="status" id="toast" class="toast"></div>
+<script>
+// Transfer old preferences and browser credentials only within this origin.
+for (const key of ['language','device','web_token']) {
+  try {
+    const storage = key === 'language' ? localStorage : sessionStorage;
+    const old = storage.getItem('keydeck_'+key);
+    if (old !== null) {
+      if (storage.getItem('tapisle_'+key) === null) storage.setItem('tapisle_'+key,old);
+      storage.removeItem('keydeck_'+key);
+    }
+  } catch (_) {}
+}
+const english = {
+  "TapIsle · 键屿": "TapIsle",
+  "已连接": "Online",
+  "未连接": "Offline",
+  "未登录": "Signed out",
+  "登录已失效，请重新输入配对码": "Session expired. Enter your pairing code again.",
+  "配对失败": "Pairing failed",
+  "无法连接电脑": "PC unavailable",
+  "电脑已断开此网页连接，请稍后刷新页面再试": "PC ended this session. Refresh later.",
+  "电脑已断开此网页连接": "Disconnected by PC",
+  "点按可重新连接": "Tap to reconnect",
+  "尚未连接电脑": "Connect to a PC first",
+  "连接中…": "Connecting…",
+  "Web 控制台": "Web remote",
+  "电脑": "PC",
+  "已连接 ": "Connected to ",
+  "请重新输入配对码": "Enter your pairing code again.",
+  "已断开": "Disconnected",
+  "电脑已断开网页连接": "PC disconnected this browser",
+  "电脑已发送文件：": "File from PC: ",
+  "文件": "File",
+  "电脑发来文本，点“接收电脑文本”查看": "Tap Receive text to read the new message.",
+  "已读取电脑剪贴板": "PC clipboard read",
+  "已收到电脑剪贴板": "Received PC clipboard",
+  "已收到电脑文本": "Text received",
+  "操作失败": "Action failed",
+  "失败": "Failed",
+  "连接已断开": "Disconnected",
+  "自动重连失败，请刷新页面重试": "Could not reconnect. Refresh to retry.",
+  "没有匹配项": "No matches",
+  "防循环卡死": "Loop guard",
+  "<div class=\"empty\">电脑端还没有快捷键</div>": "<div class=\"empty\">No shortcuts on this PC</div>",
+  "快捷键": "Shortcut",
+  " · 组已停用": " · Group off",
+  "已停用": "Off",
+  "该快捷键已禁用": "Shortcut disabled",
+  "已触发 ": "Ran ",
+  "<div class=\"empty\">电脑端还没有应用标签</div>": "<div class=\"empty\">No apps saved on this PC</div>",
+  "应用": "App",
+  "已打开 ": "Opened ",
+  "<div class=\"empty\">还没有传输</div>": "<div class=\"empty\">No transfers yet</div>",
+  "电脑 → 手机": "PC → phone",
+  "手机 → 电脑": "Phone → PC",
+  " · 失败": " · Failed",
+  "发送失败": "Send failed",
+  "已发送到电脑剪贴板": "Sent to PC clipboard",
+  "发送失败：": "Send failed: ",
+  "未知错误": "Unknown error",
+  "已通过 HTTP 发送到电脑剪贴板": "Sent to PC clipboard via HTTP",
+  "已粘贴": "Pasted",
+  "已显示电脑发来的文本": "Text from PC displayed",
+  "读取电脑文本失败": "Cannot read PC text",
+  "请选择文件": "Choose a file",
+  "上传": "Upload",
+  "上传失败：": "Upload failed: ",
+  "上传中…": "Uploading…",
+  "返回格式错误": "Invalid response",
+  "已上传 ": "Uploaded ",
+  "浏览器无法连接电脑": "PC unavailable",
+  "上传超时": "Upload timed out",
+
+  "网页遥控器": "Web remote",
+  "快捷操作": "Shortcuts",
+  "文本互传": "Text",
+  "文件互传": "Files",
+  "搜索": "Search",
+  "搜索快捷键、组合键或应用": "Find shortcuts, keys or apps",
+  "电脑快捷键": "PC shortcuts",
+  "连接后显示": "Connect to see items",
+  "独立保护": "Protection",
+  "应用标签": "Apps",
+  "文本传输": "Text transfer",
+  "传输文本": "Text to send",
+  "输入或粘贴文本...": "Type or paste text…",
+  "发送到电脑剪贴板": "Send to PC clipboard",
+  "粘贴到电脑当前窗口": "Paste on PC",
+  "读取电脑剪贴板": "Read PC clipboard",
+  "接收电脑文本": "Receive text",
+  "清空": "Clear",
+  "WiFi 文件互传": "Wi-Fi transfer",
+  "只显示本次网页会话与这台电脑之间的传输，不会列出电脑上的文件夹。": "Only transfers from this session appear here. PC folders stay private.",
+  "传输记录": "Transfers",
+  "还没有传输": "No transfers yet",
+  "清空记录": "Clear history",
+  "连接这台电脑": "Connect to PC",
+  "请在可信 Wi-Fi 下使用。输入电脑「互联」页的 6 位配对码，重启电脑端或重置配对后需重新输入。": "Use trusted Wi-Fi. Enter the code from Devices on your PC. Pair again after restarting TapIsle or resetting pairings.",
+  "6 位配对码": "6-digit code",
+  "连接": "Connect",
+  "下载": "Download",
+  "跟随系统": "System",
+  "语言": "Language",
+  "配对码错误": "Incorrect pairing code",
+  "尝试次数过多，请稍后再试": "Too many attempts. Try again later.",
+  "文件超过 512MB": "File exceeds 512 MB",
+  "需要先使用配对码登录": "Pairing code required",
+  "请求无效": "Invalid request",
+  "文本为空或超过 2 MiB": "Text empty or over 2 MiB"
+};
+let preference = 'system', useEnglish = false;
+try {
+  const saved = localStorage.getItem('tapisle_language');
+  if (['zh','en'].includes(saved)) preference=saved;
+} catch (_) {}
+function tr(zh) { return useEnglish && Object.hasOwnProperty.call(english,zh) ? english[zh] : zh; }
+function localMessage(text) {
+  if (useEnglish) return tr(text);
+  return Object.keys(english).find(k => english[k] === text) || text;
+}
+// Capture only the built-in labels, never user content or transfer names.
+const labels = [];
+document.querySelectorAll('title, .app *, .login-card *').forEach(el => {
+  for (const attr of ['placeholder','aria-label']) {
+    const original = el.getAttribute(attr);
+    if (original && english[original]) labels.push(()=>el.setAttribute(attr,tr(original)));
+  }
+  for (const node of el.childNodes) {
+    if (node.nodeType !== 3) continue;
+    const original = node.textContent.trim();
+    if (english[original]) labels.push(()=>node.textContent=tr(original));
+  }
+});
+
+const $ = s => document.querySelector(s);
+const session = (() => {
+  try { const k = 'tapisle_probe'; sessionStorage.setItem(k, '1'); sessionStorage.removeItem(k); return sessionStorage; }
+  catch (e) { const mem = {}; return { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; } }; }
+})();
+const state = { ws: null, connected: false, token: session.getItem('tapisle_web_token') || '', hotkeys: [], apps: [], transfers: [], req: 0, textSeq: 0, tab: 'quick', pending: new Map(), manualClose: false, blocked: false, reconnectTimer: 0, reconnectAttempts: 0, lastMessage: Date.now() };
+const deviceId = (() => {
+  let v = null;
+  try { v = sessionStorage.getItem('tapisle_device'); } catch (e) {}
+  if (!v) { v = 'web-' + Math.random().toString(16).slice(2, 12); try { sessionStorage.setItem('tapisle_device', v); } catch (e) {} }
+  return v;
+})();
+function toast(text) { const el = $('#toast'); el.textContent = localMessage(text); el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2400); }
+function setConnected(on) { state.connected = on; const p = $('#connPill'); p.textContent = on ? tr('已连接') : tr('未连接'); p.classList.toggle('on', on); }
+function switchTab(name) { if(state.tab !== name) window.scrollTo(0,0); state.tab = name; document.querySelectorAll('.tabs button').forEach(b => { const active = b.dataset.tab === name; b.classList.toggle('on', active); b.setAttribute('aria-pressed', String(active)); }); document.querySelectorAll('section').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + name)); alignIndicator(); }
+const nav = $('.tabs'), navItems = [...nav.querySelectorAll('button')];
+let gesture = null;
+function alignIndicator(){
+  const active = nav.querySelector('.on');
+  if (!active || !active.offsetWidth) return;
+  nav.style.setProperty('--w', active.offsetWidth + 'px');
+  nav.style.setProperty('--x', active.offsetLeft + 'px');
+}
+navItems.forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+window.addEventListener('resize',alignIndicator);
+if (window.ResizeObserver) new ResizeObserver(alignIndicator).observe(nav);
+nav.addEventListener('pointerdown',e => {
+  if (e.isPrimary && e.button === 0) gesture = {id:e.pointerId, start:e.clientX, sliding:false};
+});
+function trackNav(x){
+  const left = x - nav.getBoundingClientRect().left;
+  const first = navItems[0], last = navItems[navItems.length-1];
+  const w = first.offsetWidth;
+  nav.style.setProperty('--x', Math.max(first.offsetLeft,Math.min(last.offsetLeft,left - w/2)) + 'px');
+  const item = navItems.reduce((a,b) => Math.abs(left-b.offsetLeft-b.offsetWidth/2) < Math.abs(left-a.offsetLeft-a.offsetWidth/2) ? b : a);
+  navItems.forEach(b => b.classList.toggle('hovered', b === item));
+  return item;
+}
+nav.addEventListener('pointermove',e => {
+  if (!gesture || gesture.id !== e.pointerId) return;
+  if (!gesture.sliding && Math.abs(e.clientX-gesture.start)>5) {
+    gesture.sliding=true;
+    nav.setPointerCapture(e.pointerId);
+    nav.classList.add('sliding');
+  }
+  if(gesture.sliding) trackNav(e.clientX);
+});
+function endNav(e){
+  if (!gesture || gesture.id !== e.pointerId) return;
+  const moved=gesture.sliding;
+  gesture=null;
+  nav.classList.remove('sliding');
+  if (moved && e.type==='pointerup') switchTab(trackNav(e.clientX).dataset.tab);
+  navItems.forEach(b=>b.classList.remove('hovered'));
+  alignIndicator();
+}
+['pointerup','pointercancel','lostpointercapture'].forEach(type=>nav.addEventListener(type,endNav));
+alignIndicator();
+function showLogin(message) {
+  $('.app').classList.add('hidden');
+  $('#loginMask').classList.remove('hidden');
+  $('#loginError').textContent = localMessage(message || '');
+  const pill = $('#connPill'); pill.textContent = tr('未登录'); pill.classList.remove('on');
+  if (state.ws) { try { state.ws.onclose = null; state.ws.close(); } catch (e) {} state.ws = null; }
+  state.manualClose = true;
+}
+function hideLogin() { $('.app').classList.remove('hidden'); alignIndicator(); $('#loginMask').classList.add('hidden'); $('#loginError').textContent = ''; }
+function clearToken() {
+  state.token = '';
+  try { session.removeItem('tapisle_web_token'); } catch (e) {}
+}
+function handleUnauthorized() {
+  clearToken();
+  showLogin(tr('登录已失效，请重新输入配对码'));
+}
+function authHeaders(extra) {
+  const headers = Object.assign({}, extra || {});
+  if (state.token) headers['X-Web-Token'] = state.token;
+  return headers;
+}
+function apiFetch(url, options) {
+  const opts = Object.assign({}, options || {});
+  opts.headers = authHeaders(opts.headers);
+  return fetch(url, opts).then(r => { if (r.status === 401) handleUnauthorized(); return r; });
+}
+async function login(code) {
+  $('#loginError').textContent = '';
+  const btn = $('#loginBtn'); btn.disabled = true;
+  try {
+    const r = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: code || '' })
+    });
+    let j = {};
+    try { j = await r.json(); } catch (e) {}
+    if (!r.ok || !j.ok) { $('#loginError').textContent = j.error || tr('配对失败'); return; }
+    state.token = j.token;
+    try { session.setItem('tapisle_web_token', state.token); } catch (e) {}
+    state.manualClose = false;
+    hideLogin();
+    connect('');
+  } catch (e) {
+    $('#loginError').textContent = tr('无法连接电脑');
+  } finally {
+    btn.disabled = false;
+  }
+}
+$('#loginBtn').onclick = () => login($('#loginCode').value.trim());
+$('#loginCode').addEventListener('keydown', e => { if (e.key === 'Enter') login($('#loginCode').value.trim()); });
+$('#connPill').onclick = () => {
+  if (!state.token) { showLogin(); return; }
+  if (state.manualClose) { toast(state.blocked ? tr('电脑已断开此网页连接，请稍后刷新页面再试') : tr('电脑已断开此网页连接')); return; }
+  if (!state.ws) { state.reconnectAttempts = 0; connect(''); }
+};
+$('#connPill').title = tr('点按可重新连接');
+
+function send(obj) { if (!state.ws || state.ws.readyState !== 1) { toast(tr('尚未连接电脑')); return Promise.reject(new Error('offline')); } obj.id = obj.id || ('w' + (++state.req)); return new Promise((resolve, reject) => { state.pending.set(obj.id, { resolve, reject }); state.ws.send(JSON.stringify(obj)); setTimeout(() => { if (state.pending.has(obj.id)) { state.pending.delete(obj.id); reject(new Error('timeout')); } }, 8000); }); }
+function connect(code) {
+  if (!state.token) { showLogin(); return; }
+  clearTimeout(state.reconnectTimer); state.reconnectTimer = 0;
+  if (state.ws) { try { state.ws.onclose = null; state.ws.close(); } catch (e) {} }
+  const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+  const ws = new WebSocket(proto + location.host + '/ws?token=' + encodeURIComponent(state.token));
+  state.ws = ws;
+  state.lastMessage = Date.now();
+  const handshake = setTimeout(() => {
+    if(state.ws === ws && !state.connected && !state.manualClose) {
+      ws.onclose = null; ws.close(); state.ws = null; scheduleReconnect();
+    }
+  }, 8500);
+  ws.onopen = () => {
+    if(ws !== state.ws)return;
+    const pill = $('#connPill'); pill.textContent = tr('连接中…'); pill.classList.remove('on');
+    const hello = { type: 'hello', deviceId, deviceName: tr('Web 控制台'), appVersion: '1.0.2', platform: 'web' };
+    ws.send(JSON.stringify(hello));
+  };
+  ws.onmessage = ev => {
+    if(ws !== state.ws)return;
+    let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    state.lastMessage = Date.now();
+    if (msg.type === 'hello_ok') {
+      clearTimeout(handshake);
+      state.reconnectAttempts = 0;
+      state.manualClose = false;
+      state.blocked = false;
+      state.hotkeys = msg.hotkeys || []; state.apps = msg.apps || [];
+      $('#connPill').title = (msg.serverName || tr('电脑')) + ' · ' + (msg.port || '');
+      
+      setConnected(true); renderQuick(); toast(tr('已连接 ') + (msg.serverName || tr('电脑'))); switchTab(state.tab);
+      return;
+    }
+    if (msg.type === 'hello_err' || msg.type === 'hello_error') {
+      if (msg.reason === 'auth_required' || msg.reason === 'bad_token') {
+        clearToken();
+        showLogin(msg.message || tr('请重新输入配对码'));
+        switchTab('quick');
+        return;
+      }
+      state.manualClose = true;
+      state.blocked = msg.reason === 'blocked';
+      toast(msg.message || tr('配对失败')); setConnected(false);
+      const pill = $('#connPill'); pill.textContent = tr('已断开'); pill.classList.remove('on');
+      switchTab('quick');
+      return;
+    }
+    if (msg.type === 'disconnect' || msg.type === 'server_stop') {
+      state.manualClose = true;
+      toast(msg.reason || tr('电脑已断开网页连接'));
+      const pill = $('#connPill'); pill.textContent = tr('已断开'); pill.classList.remove('on');
+      return;
+    }
+    if (msg.type === 'file_offer') {
+      const url = typeof msg.url === 'string' && msg.url.indexOf('/download?') === 0 ? msg.url : '';
+      toast(tr('电脑已发送文件：') + (msg.name || ''));
+      addTransfer('down', msg.name || tr('文件'), msg.size || 0, true, url);
+      if (url) {
+        const a = document.createElement('a');
+        a.href = url; a.download = msg.name || '';
+        document.body.appendChild(a); a.click(); a.remove();
+      }
+      switchTab('files');
+    }
+    if (msg.type === 'clip' || msg.type === 'clip_push') {
+      const input = $('#text');
+      if (document.activeElement === input || (input.value && msg.type !== 'clip')) {
+        state.pendingText = msg.text || '';
+        toast(tr('电脑发来文本，点“接收电脑文本”查看'));
+      } else {
+        input.value = msg.text || '';
+        toast(msg.type === 'clip' ? tr('已读取电脑剪贴板') : tr('已收到电脑剪贴板'));
+      }
+    }
+    if (msg.type === 'text') {
+      const input = $('#text');
+      if (document.activeElement === input || (input.value && msg.type !== 'clip')) {
+        state.pendingText = msg.text || '';
+        toast(tr('电脑发来文本，点“接收电脑文本”查看'));
+        return;
+      }
+      input.value = msg.text || '';
+      switchTab('text');
+      toast(tr('已收到电脑文本'));
+    }
+    if (msg.type === 'ping') { ws.send(JSON.stringify({ type: 'pong', t: msg.t })); return; }
+    if (msg.type === 'apps') { clearTimeout(state.probe); if(Array.isArray(msg.hotkeys))state.hotkeys=msg.hotkeys; state.apps = msg.apps || []; renderQuick(); return; }
+    if (msg.type === 'toast') toast(msg.text || '');
+    if (msg.type === 'app_error') toast(msg.text || tr('操作失败'));
+    if (msg.type === 'ack' && state.pending.has(msg.id)) { const p = state.pending.get(msg.id); state.pending.delete(msg.id); msg.ok ? p.resolve(msg) : p.reject(new Error(msg.error || tr('失败'))); }
+  };
+  ws.onclose = () => {
+    clearTimeout(handshake);
+    if(state.ws !== ws)return;
+    state.ws = null;
+    setConnected(false);
+    state.pending.forEach(p => { try { p.reject(new Error(tr('连接已断开'))); } catch (e) {} });
+    state.pending.clear();
+    if (!state.manualClose) scheduleReconnect();
+  };
+  ws.onerror = () => { if(ws===state.ws)setConnected(false); };
+}
+function scheduleReconnect() {
+  if (state.manualClose || document.hidden || state.reconnectTimer) return;
+  if (state.reconnectAttempts >= 6) { toast(tr('自动重连失败，请刷新页面重试')); return; }
+  const delay = Math.min(8000, 800 * Math.pow(2, state.reconnectAttempts));
+  state.reconnectAttempts++;
+  state.reconnectTimer = setTimeout(() => { state.reconnectTimer = 0; if (!document.hidden && !state.manualClose) connect(''); }, delay);
+}
+function filterTiles(){
+  const q = $('#find').value.trim().toLowerCase();
+  document.querySelectorAll('#hotkeys .tile,#apps .tile').forEach(b => b.hidden = !b.textContent.toLowerCase().includes(q));
+  for (const grid of [$('#hotkeys'), $('#apps')]) {
+    let empty = grid.querySelector('.empty');
+    if (!grid.querySelector('.tile')) continue;
+    if (!empty) {empty = document.createElement('div');empty.className='empty';empty.textContent=tr('没有匹配项');grid.appendChild(empty);}
+    empty.hidden = !!grid.querySelector('.tile:not([hidden])');
+  }
+}
+$('#find').oninput=filterTiles;
+
+function renderQuick() {
+  const hk = $('#hotkeys'); hk.innerHTML = '';
+  const guards = $('#guardKeys'); guards.innerHTML = '';
+  const independent = h => h.protected || (!h.groupId && h.label === '防循环卡死');
+  $('#protection').hidden = !state.hotkeys.some(independent);
+  if (!state.hotkeys.some(h => !independent(h))) hk.innerHTML = tr('<div class="empty">电脑端还没有快捷键</div>');
+  state.hotkeys.forEach(h => {
+    const b = document.createElement('button'); b.className = 'tile' + (h.enabled ? '' : ' off');
+    b.innerHTML = `<b>${esc(independent(h) ? tr('防循环卡死') : h.label || tr('快捷键'))}</b><small>${esc((h.group ? h.group+' · ' : '')+(h.combo || ''))}</small>`;
+    b.disabled = !h.enabled; if (!h.enabled) b.querySelector('small').textContent = h.groupEnabled===false ? (h.group || '')+tr(' · 组已停用') : tr('已停用');
+    b.onclick = () => { if (!h.enabled) return toast(tr('该快捷键已禁用')); send({ type: 'run_hotkey', hotkeyId: h.id }).then(() => toast(tr('已触发 ') + h.label)).catch(e => toast(e.message)); };
+    (independent(h) ? guards : hk).appendChild(b);
+  });
+  const apps = $('#apps'); apps.innerHTML = '';
+  if (!state.apps.length) apps.innerHTML = tr('<div class="empty">电脑端还没有应用标签</div>');
+  state.apps.forEach(a => {
+    const b = document.createElement('button'); b.className = 'tile'; b.innerHTML = `<b>${esc(a.label || tr('应用'))}</b><small aria-hidden="true">↗</small>`;
+    b.onclick = () => send({ type: 'action', action: 'open_app_label', arg: a.label }).then(() => toast(tr('已打开 ') + a.label)).catch(e => toast(e.message));
+    apps.appendChild(b);
+  });
+  filterTiles();
+}
+function esc(s) { return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function fmtSize(n) {
+  if (!n) return '';
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+  return (n / 1048576).toFixed(1) + ' MB';
+}
+function addTransfer(dir, name, size, ok, url) {
+  state.transfers.unshift({ dir, name, size, ok, url, time: Date.now() });
+  if (state.transfers.length > 100) state.transfers.length = 100;
+  renderTransfers();
+}
+function renderTransfers() {
+  const box = $('#transferList');
+  if (!box) return;
+  if (!state.transfers.length) { box.innerHTML = tr('<div class="empty">还没有传输</div>'); return; }
+  box.innerHTML = '';
+  state.transfers.forEach(t => {
+    const d = document.createElement('div');
+    d.className = 'file';
+    const dir = t.dir === 'down' ? tr('电脑 → 手机') : tr('手机 → 电脑');
+    const link = t.url ? `<a class="btn" href="${esc(t.url)}">${tr('下载')}</a>` : '';
+    d.innerHTML = `<span>${esc(dir)} · ${esc(t.name)} ${t.size ? '· ' + fmtSize(t.size) : ''}${t.ok ? '' : tr(' · 失败')}</span>${link}`;
+    box.appendChild(d);
+  });
+}
+function postText(text) {
+  return apiFetch('/api/text', { method: 'POST', body: text, headers: { 'Content-Type': 'text/plain;charset=UTF-8' } })
+    .then(r => r.json())
+    .then(j => { if (!j.ok) throw new Error(j.error || tr('发送失败')); });
+}
+$('#sendText').onclick = () => {
+  const text = $('#text').value;
+  send({ type: 'clip_set', text })
+    .then(() => toast(tr('已发送到电脑剪贴板')))
+    .catch(e => {
+      const retry = !e || /offline|断开|timeout/i.test(e.message || '');
+      if (!retry) { toast(tr('发送失败：') + (e.message || tr('未知错误'))); return; }
+      postText(text)
+        .then(() => toast(tr('已通过 HTTP 发送到电脑剪贴板')))
+        .catch(err => toast(tr('发送失败：') + (err.message || tr('未知错误'))));
+    });
+};
+$('#pasteText').onclick = () => send({ type: 'clip_set_paste', text: $('#text').value }).then(() => toast(tr('已粘贴'))).catch(e => toast(e.message));
+$('#getClip').onclick = () => send({ type: 'clip_get' }).catch(e => toast(e.message));
+$('#pullText').onclick = () => {
+  if (state.pendingText !== undefined && state.pendingText !== null) {
+    $('#text').value = state.pendingText;
+    state.pendingText = null;
+    switchTab('text');
+    toast(tr('已显示电脑发来的文本'));
+    return;
+  }
+  pollText(true);
+};
+async function pollText(force) {
+  if (!state.connected || (document.hidden && !force)) return;
+  try {
+    const r = await apiFetch('/api/text', { cache: 'no-store' });
+    if (!r.ok) return;
+    const j = await r.json();
+    const input = $('#text');
+    const focused = document.activeElement === input;
+    if (force || (j.seq && j.seq !== state.textSeq)) {
+      state.textSeq = j.seq;
+      if (!force && (focused || input.value)) {
+        state.pendingText = j.text || '';
+        toast(tr('电脑发来文本，点“接收电脑文本”查看'));
+      } else {
+        input.value = j.text || '';
+        state.pendingText = null;
+        if (force || state.tab !== 'text') switchTab('text');
+        toast(tr('已收到电脑文本'));
+      }
+    }
+  } catch (e) {
+    if (force) toast(tr('读取电脑文本失败'));
+  }
+}
+setInterval(() => pollText(false), 4000);
+$('#clearText').onclick = () => { $('#text').value = ''; };
+$('#clearTransfers').onclick = () => { state.transfers = []; renderTransfers(); };
+$('#uploadBtn').onclick = () => { const f = $('#fileInput').files[0]; if (!f) return toast(tr('请选择文件')); uploadFile(f); };
+function uploadFile(f) {
+  const btn = $('#uploadBtn');
+  if (btn.disabled) return;
+  const url = '/upload?name=' + encodeURIComponent(f.name);
+  const reset = () => { btn.disabled = false; btn.textContent = tr('上传'); };
+  const fail = text => { reset(); addTransfer('up', f.name, f.size, false); toast(tr('上传失败：') + text); };
+  btn.disabled = true; btn.textContent = tr('上传中…');
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', url, true);
+  xhr.timeout = 120000;
+  xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+  if (state.token) xhr.setRequestHeader('X-Web-Token', state.token);
+  xhr.upload.onprogress = e => { if (e.lengthComputable) btn.textContent = Math.round(e.loaded * 100 / e.total) + '%'; };
+  xhr.onload = () => {
+    let j = null;
+    try { j = JSON.parse(xhr.responseText || '{}'); } catch (e) { return fail(tr('返回格式错误')); }
+    if (!j.ok) return fail(j.error || tr('未知错误'));
+    reset(); toast(tr('已上传 ') + j.name); $('#fileInput').value = ''; addTransfer('up', j.name, f.size, true);
+  };
+  xhr.onerror = () => fail(tr('浏览器无法连接电脑'));
+  xhr.ontimeout = () => fail(tr('上传超时'));
+  xhr.send(f);
+}
+function bootstrap() {
+  // The QR only opens this page now; the pairing code must be entered by hand
+  // so scanning alone cannot authenticate a browser.
+  if (state.token) connect(''); else showLogin();
+}
+function updateLanguage() {
+  useEnglish = preference === 'en' || (preference === 'system' && !/^zh/i.test(navigator.language));
+  document.documentElement.lang = useEnglish ? 'en' : 'zh-CN';
+  labels.forEach(apply => apply());
+  document.querySelectorAll('.language').forEach(item => item.value = preference);
+  $('#loginError').textContent = localMessage($('#loginError').textContent);
+  setConnected(state.connected);
+  if (state.connected || state.hotkeys.length || state.apps.length) renderQuick();
+  renderTransfers();
+  alignIndicator();
+}
+document.querySelectorAll('.language').forEach(item => item.addEventListener('change', () => {
+  preference = item.value;
+  try { localStorage.setItem('tapisle_language',preference); } catch (_) {}
+  updateLanguage();
+}));
+window.addEventListener('languagechange',updateLanguage);
+updateLanguage();
+bootstrap();
+function resume() {
+  if (!state.token) { showLogin(); return; }
+  if (state.manualClose) return;
+  if(document.hidden)return;
+  state.reconnectAttempts=0;
+  const ws=state.ws;
+  if(!ws || ws.readyState>1){connect('');return;}
+  if(ws.readyState!==1 || !state.connected)return;
+  clearTimeout(state.probe);
+  state.lastMessage=Date.now();
+  const retry=()=>{
+    if(state.ws!==ws || state.manualClose || document.hidden)return;
+    setConnected(false);connect('');
+  };
+  try{
+    ws.send(JSON.stringify({type:'get_apps'}));
+    state.probe=setTimeout(retry,4500);
+  }catch(e){retry();}
+}
+window.addEventListener('online',resume);
+window.addEventListener('pageshow', resume);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { resume(); pollText(false); } });
+setInterval(() => {
+  if (document.hidden || !state.ws || state.manualClose || !state.connected) return;
+  if (state.ws.readyState === 1) {
+    if (Date.now() - state.lastMessage > 12000) { setConnected(false); connect(''); return; }
+    try { state.ws.send(JSON.stringify({ type: 'ping', t: Date.now() })); } catch (e) {}
+  }
+}, 5000);
+</script>
+</body>
+</html>

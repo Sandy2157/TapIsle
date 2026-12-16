@@ -1,0 +1,162 @@
+# =============================================================================
+# Standard .NET / C# .gitignore (based on the Visual Studio template)
+# =============================================================================
+
+# Build results
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Ww][Ii][Nn]32/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Oo]ut/
+[Ll]og/
+[Ll]ogs/
+
+# Visual Studio
+.vs/
+.vscode/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+*.rsuser
+*.sln.iml
+
+# ReSharper / Rider
+_ReSharper*/
+*.[Rr]e[Ss]harper
+*.DotSettings.user
+.idea/
+
+# NuGet
+*.nupkg
+*.snupkg
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Test results / coverage
+[Tt]est[Rr]esult*/
+*.trx
+*.coverage
+*.coveragexml
+coverage*.json
+coverage*.xml
+coverage*.info
+
+# Publish outputs
+[Pp]ublish/
+*.publishsettings
+app.publish/
+
+# Compiler / intermediate files
+*.obj
+*.pdb
+*.ilk
+*.pch
+*.pgc
+*.pgd
+*.rsp
+*.sbr
+*.tlb
+*.tli
+*.tlh
+*.tmp_proj
+*.vspscc
+*.vssscc
+.builds
+*.svclog
+*.scc
+*.VC.db
+*.VC.VC.opendb
+ipch/
+*.dbmdl
+*.cache
+*.cachefile
+*.pidb
+*.ncb
+*.opendb
+*.opensdf
+*.sdf
+*.psess
+*.vsp
+*.vspx
+*.sap
+*.jfm
+*.ldf
+*.mdf
+
+# Local databases / caches
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Editors / OS
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+*.swp
+*~
+
+# =============================================================================
+# TapIsle project-specific
+# =============================================================================
+
+# Build outputs and downloaded toolchains (not part of the repository)
+dist/
+sdk/
+sdk-download/
+android/TapIsleAndroid/build-manual/
+android/TapIsleAndroid/.gradle/
+
+# Signing keys and local secrets (never commit)
+*.keystore
+*.jks
+local.properties
+
+# Runtime data, logs and broken/atomic-write leftovers
+TapIsleData/
+**/TapIsleData/
+**/DeskLinkData/
+*.log
+*.bak
+*.bad-*
+*.tmp-*
+
+# Stale build artifacts sometimes left in the repository root
+/TapIsle.exe
+/TapIsle-Android.exe
+/TapIsle-android.apk
+/QRCoder.dll
+/quick.png
+
+
+# NOTE: DLL/JAR dependencies that are required to build the project ARE tracked:
+#   windows/TapIsle.Win/lib/QRCoder.dll
+#   android/TapIsleAndroid/libs/zxing-core-3.5.3.jar
+# Do not add global *.dll / *.jar rules here.
+
+# Local credentials and signing outputs
+.env
+.env.*
+*.pfx
+*.p12
+*.pem
+*.key
+*.idsig
+*.apk
+.gradle/
+android/**/build/

@@ -1,6 +1,6 @@
-# DeskLink 通信协议 v1
+# TapIsle 通信协议 v1
 
-DeskLink 由 Windows 主机端和 Android 客户端组成。Windows 监听 TCP 端口（默认 `47821`），Android 主动连接。BLE 是可选的备用通道，只传输小消息，不传输文件。
+TapIsle 由 Windows 主机端和 Android 客户端组成。Windows 监听 TCP 端口（默认 `47821`），Android 主动连接。BLE 是可选的备用通道，只传输小消息，不传输文件。
 
 ## 1. 局域网发现
 
@@ -124,7 +124,7 @@ Android 发送：
 | action | arg | Windows 行为 |
 |---|---|---|
 | `open_url` | http/https URL（可省略协议） | 默认浏览器打开 |
-| `open_app` | 可执行文件、协议、应用名或应用标签 | `Process.Start` |
+| `open_app` | 电脑已保存的应用、路径或内置预设 | 校验后打开 |
 | `set_text` | 文本 | 写入 Windows 剪贴板（手动文本传输） |
 | `open_app_label` | `apps[].id` 或标签名 | 查找应用标签并启动对应目标 |
 | `hotkey` | `ctrl+c` / `ctrl+shift+s` / `alt+tab` | 在电脑当前窗口发送按键组合 |
@@ -155,7 +155,7 @@ Windows 返回 `ack`。失败时 `ok=false`，`error` 为错误描述。
 - 服务 UUID：`6d5f0001-2f6a-4b8e-9f30-6c1d2a7b8c90`
 - RX（Windows 写入）：`6d5f0002-2f6a-4b8e-9f30-6c1d2a7b8c90`
 - TX（Android 通知）：`6d5f0003-2f6a-4b8e-9f30-6c1d2a7b8c90`
-- Android 广播名称：`DeskLink-<deviceId>`
+- Android 广播名称：`TapIsle-<deviceId>`
 - BLE 上的消息是 UTF-8 JSON + `\n`，按 1 字节分包头切片：
   - `0x01` 开始
   - `0x02` 中间
@@ -173,6 +173,6 @@ Windows 返回 `ack`。失败时 `ok=false`，`error` 为错误描述。
 
 - 局域网内使用 token 认证，但 TCP 数据本身不加密。请只在可信 Wi-Fi 使用。
 - 配对码只在首次配对时使用；token 保存在两端。
-- `open_app` 只允许启动程序或协议，不提供任意 shell 命令执行。
+- `open_app` 发往电脑时仅接受已保存的应用或 notepad、calc、ms-settings: 预设。应用标签匹配失败会拒绝执行。
 - `hotkey` / `system` / `window` 只能由已配对设备触发；请只允许自己信任的设备配对。
 - Windows 端可随时重置配对码和全部 token。

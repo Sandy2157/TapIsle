@@ -1,97 +1,45 @@
-# KeyDeck 发布指南（GitHub）
+# TapIsle 构建与发布
 
-## 0. 仓库
+仓库为 [Sandy2157/TapIsle](https://github.com/Sandy2157/TapIsle)，Windows 和 Android 读取 [最新正式版本](https://api.github.com/repos/Sandy2157/TapIsle/releases/latest)。网页资源随 Windows 分发。仅提交代码、创建标签或保存草稿不会触发更新。
 
-单仓库 **KeyDeck** 同时包含 Windows 桌面端、网页控制台和可选的 Android 客户端。
-仓库必须是**公开**的，否则程序内置的“检测更新”读不到 Release。
-如果你使用别的 GitHub 用户名或仓库名，需要同步修改：
+## 从干净目录构建
 
-- `windows/DeskLink.Win/MainForm.cs` 里的 `UpdateApiUrl`
-- `README.md` 里的仓库链接
-
-## 1. 构建
-
-### Windows（本仓库）
+在 Windows 仓库根目录运行。Windows 端需要 .NET Framework 4.8 和 Visual Studio Build Tools 的 Roslyn 编译器。若未自动找到，可设置环境变量 `CSC` 指向 `MSBuild\Current\Bin\Roslyn\csc.exe`。构建用的 QRCoder 和 ZXing 已随源码提供。
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File windows\DeskLink.Win\build.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows\TapIsle.Win\build.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\Test-Release.ps1
 ```
 
-输出 `dist\KeyDeck.exe`、`dist\KeyDeck.Headless.exe`。
+输出位于 `dist`。离线测试检查版本比较、附件选择、摘要核对、网页请求来源、远程应用目标和网页副本。根目录 `web/index.html` 是主文件，修改时同步 `windows/TapIsle.Win/web/index.html`。图标源文件位于 `docs/brand/tapisle.svg`，桌面编译还需要 `docs/icon.png` 和 `windows/TapIsle.Win/app.ico`。
 
-需要 Roslyn 版 `csc.exe`（VS 2022 / Build Tools / Developer Command Prompt）；
-找不到时设置 `$env:CSC` 指向对应的 `MSBuild\Current\Bin\Roslyn\csc.exe`。
+安装版使用带简体中文语言文件的 Inno Setup 7 编译 `installer/TapIsle.iss`，先完成 Windows 构建。安装器支持中文和英文。
 
-### Android
+## Android
+
+准备 JDK 17 或兼容版本、Android SDK Platform 34 和 Build Tools 34.0.0。按实际位置设置 `JAVA_HOME` 和 `ANDROID_HOME`。可使用 Android Studio 的 SDK Manager 或项目自带的 `install-sdk.ps1`。
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File android\DeskLinkAndroid\install-sdk.ps1
-$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
-$env:JAVA_HOME = "C:\Program Files\Java\jdk-17"   # 按实际 JDK 修改
-$env:DESKLINK_PYTHON = "python"
-powershell -ExecutionPolicy Bypass -File android\DeskLinkAndroid\build-apk.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File android\TapIsleAndroid\build-apk.ps1
 ```
 
-输出 `dist\KeyDeck-android.apk`。
+- 新检出的源码默认输出 `dist/TapIsle-test.apk`。构建脚本会创建 `local-dev.keystore` 用于开发测试。此包不能覆盖安装官方版，禁止作为正式版发布。
+- 正式发布时执行 `build-apk.ps1 -Release`。脚本核对 TapIsle v1.0.2 的证书，匹配后输出 `dist/TapIsle-android.apk`，不匹配则停止。请仅使用本次成功构建的文件，避免误用 dist 中的历史产物。通过 `TAPISLE_KEYSTORE` 指定仓库外的绝对路径，或沿用本机旧的 `android/TapIsleAndroid/desklink-debug.keystore`。未提供密码时由签名工具交互读取。自动化构建可由受保护的环境注入 `TAPISLE_STORE_PASS`、`TAPISLE_KEY_PASS` 和 `TAPISLE_KEY_ALIAS`。不要把它们写入仓库或日志。
+- v1.0.2 更换了签名，GitHub 上的 KeyDeck v1.0.1 需卸载后重新安装。后续保留 `com.desklink.app` 和 v1.0.2 签名。使用 `apksigner verify --print-certs` 核对证书 SHA-256 为 `d75675c1f46fa68e42d74f41d74be5b167f41cb7183fbcc618735ccfebfd0a0a`。此值是公开证书指纹。签名文件及密码应另行离线备份。
 
-## 1.1 网页文件
+## 发布检查
 
-网页源码以仓库根目录的 `web/index.html` 为准；`windows/DeskLink.Win/web/index.html` 是兼容副本，
-`build.ps1` 会优先使用根目录版本。修改网页时请同步两份。
+1. 更新 Windows 的 `Core/Protocol.cs`、`AssemblyInfo.cs`，Android 的 `Protocol.java`、`app/build.gradle` 和 `build-apk.ps1`，以及安装器和两份网页里的版本号。递增 Android versionCode。运行离线测试。
+2. 免安装 ZIP 根目录应有 `TapIsle.exe`、`TapIsle.Headless.exe`、`QRCoder.dll`、`web`、`assets`、许可与说明文件。排除旧版程序、个人配置、签名材料和 SDK。
+3. 在 GitHub 创建正式 Release，标签使用 `v1.0.2` 这样的数字版本。按下表命名附件，发布说明会显示在客户端。勾选为最新正式版前核对附件。
 
-## 2. 发布包内容
+| 内容 | v1.0.2 示例 |
+| --- | --- |
+| Windows 安装版 | `TapIsle-v1.0.2-Setup.exe` |
+| Windows 免安装版 | `TapIsle-v1.0.2.zip` |
+| Android | `TapIsle-android.apk` |
+| 可选的完整源码快照 | `TapIsle-v1.0.2-source.zip` |
+| 文件校验值 | `SHA256.txt` |
 
-### 桌面端 `KeyDeck-v1.0.0.zip`
-
-- `KeyDeck.exe`
-- `KeyDeck.Headless.exe`
-- `QRCoder.dll`
-- `web\index.html`
-- `assets\`（赞助图片）
-- `docs\`（界面截图）
-- `README.md`
-- `LICENSE`
-- `THIRD-PARTY-NOTICES.md`
-- `licenses\`（第三方许可证正文）
-- `KeyDeck-android.apk`
-
-APK 也单独作为 Release 附件上传，方便手机直接下载；
-放在 `KeyDeck.exe` 同目录时，桌面端“互联 → 安装 APK”可以直接分享。
-
-### Android 发布附件
-
-同一 Release 里再上传一份 `KeyDeck-android.apk`，方便手机浏览器直接下载。
-
-## 3. 发布 Release
-
-1. 在 KeyDeck 仓库 **Releases → Draft a new release**；
-2. Tag 填 `v1.0.0`（带 `v`，程序会去掉前缀比较版本）；
-3. 标题填 `KeyDeck 1.0.0`；
-4. 说明正文写更新内容（程序“检测更新”会读取该正文）；
-5. 上传 `KeyDeck-v1.0.0.zip` 和 `KeyDeck-android.apk`。
-
-> 仓库必须公开，或至少 Release 可被匿名读取，否则“检测更新”会得到 404。
-
-## 4. 签名与安装器
-
-- 发布包默认未做代码签名，Windows SmartScreen 可能提示“未知发布者”；有代码签名证书后再给 exe/安装器签名。
-- 如果使用 Inno Setup 制作安装包，仓库内提供了 `installer\KeyDeck.iss`，
-  其中的 `VersionInfoCompany`、`VersionInfoVersion` 等元数据已写好，不要再用带 `X` 的占位值。
-- 安装器同样需要签名才能避免 SmartScreen 警告。
-
-## 5. 版本号
-
-改版本时需要同时改：
-
-- `windows/DeskLink.Win/Core/Protocol.cs` → `Version`
-- `windows/DeskLink.Win/AssemblyInfo.cs` → `AssemblyVersion`
-- `android/DeskLinkAndroid/app/src/main/java/com/desklink/app/Protocol.java` → `VERSION`
-- `android/DeskLinkAndroid/app/build.gradle` → `versionName`
-- `android/DeskLinkAndroid/build-apk.ps1` → `--version-name`
-- `web/index.html` → hello 的 `appVersion`
-
-## 6. 不要提交
-
-- `*.keystore`（签名密钥，公开后别人可签你的升级包）
-- `dist/`、`sdk/`、`sdk-download/`、`build-manual/`
-- `%APPDATA%\DeskLink\` 下的 `devices.json`、`settings.json`、日志
+4. 发布后匿名访问最新版本接口，检查 `tag_name`、`assets[].name`、`browser_download_url` 和 `digest`。安装版优先下载 Setup，免安装版优先下载程序 ZIP。内置 Windows 下载仅接受具有有效 SHA-256 的匹配附件。Android 选取对应的 APK，最终安装仍需用户确认。
+5. 分别在旧版和当前版检查更新，并确认当前版不会重复提示。同一版本号下替换附件无法通知已安装该版本的用户。
