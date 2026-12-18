@@ -4,7 +4,7 @@
 ; a code-signing certificate, otherwise Windows SmartScreen may warn.
 
 #define MyAppName "TapIsle · 键屿"
-#define MyAppVersion "1.0.2"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Sandy2157"
 #define MyAppExeName "TapIsle.exe"
 
@@ -31,7 +31,7 @@ VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} 安装程序
 VersionInfoProductName={#MyAppName}
 VersionInfoProductVersion={#MyAppVersion}
-VersionInfoVersion=1.0.2.0
+VersionInfoVersion=1.1.0.0
 VersionInfoCopyright=Copyright (c) 2026 {#MyAppPublisher}
 
 ShowLanguageDialog=yes
@@ -47,7 +47,11 @@ Source: "..\dist\QRCoder.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\dist\web\index.html"; DestDir: "{app}\web"; Flags: ignoreversion
 Source: "..\assets\*.png"; DestDir: "{app}\assets"; Flags: ignoreversion
 Source: "..\docs\hero.png"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "..\docs\rules.png"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\docs\quick.png"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "..\docs\quick-en.png"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "..\docs\rules-en.png"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "..\docs\android-air.png"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\docs\android.png"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\docs\mobile-web.png"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\README.en.md"; DestDir: "{app}"; Flags: ignoreversion

@@ -16,7 +16,7 @@ public final class Protocol {
     public static final int DISCOVERY_PORT = 47822;
     public static final int MAX_FRAME = 4 * 1024 * 1024;
     public static final int MAX_CLIPBOARD = 2 * 1024 * 1024;
-    public static final String VERSION = "1.0.2";
+    public static final String VERSION = "1.1.0";
     public static final String DISCOVERY_PROBE = "DESKLINK_DISCOVER_V1";
 
     private Protocol() {

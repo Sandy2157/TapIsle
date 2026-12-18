@@ -50,8 +50,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import android.os.Environment;
@@ -68,15 +66,16 @@ public final class MainActivity extends Activity implements LinkService.Listener
     private int savedScrollY = -1;
     private int focusScrollY = -1;
     private ConnectivityManager.NetworkCallback networkCallback;
-    private static final int C_BG = 0xFFF4F7FC;
+    private boolean glass;
+    private static final int C_BG = 0xFFF0F7F4;
     private static final int C_CARD = 0xFFFFFFFF;
-    private static final int C_TEXT = 0xFF102849;
-    private static final int C_MUTED = 0xFF506885;
-    private static final int C_ACCENT = 0xFF165BD6;
-    private static final int C_ACCENT_SOFT = 0xFFEFF6FF;
+    private static final int C_TEXT = 0xFF162F30;
+    private static final int C_MUTED = 0xFF506867;
+    private static final int C_ACCENT = 0xFF00796A;
+    private static final int C_ACCENT_SOFT = 0xFFE3F7F0;
     private static final int C_GREEN = 0xFF16A34A;
     private static final int C_RED = 0xFFDC2626;
-    private static final int C_LINE = 0xFFD1E1F7;
+    private static final int C_LINE = 0xFFD6E9E2;
 
     private LinkService service;
     private boolean bound;
@@ -89,7 +88,11 @@ public final class MainActivity extends Activity implements LinkService.Listener
     private static final java.util.List<String> SYSTEM_PRESETS = java.util.Arrays.asList(
             "lock", "sleep", "show_desktop", "mute", "volume_up", "volume_down", "close_window", "task_manager");
     private GridLayout shortcutGrid;
-    private final TextView[] tabs = new TextView[4];
+    private final TextView[] tabs = new TextView[5];
+    private ControlPage controls;
+    private void syncControls() {
+        if (controls != null) controls.bind(service, section == 1 && appVisible && hasWindowFocus());
+    }
     private ScrollView[] sections;
     private ValueAnimator pageMotion;
     private int section = -1;
@@ -121,6 +124,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
             bound = true;
             service.setListener(MainActivity.this);
             service.setAppVisible(appVisible);
+            syncControls();
             updateLastLabel();
         }
 
@@ -128,6 +132,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
         public void onServiceDisconnected(ComponentName name) {
             bound = false;
             service = null;
+            syncControls();
         }
     };
 
@@ -136,12 +141,14 @@ public final class MainActivity extends Activity implements LinkService.Listener
         super.onCreate(savedInstanceState);
         Lang.init(this);
         Window window = getWindow();
+        glass=getSharedPreferences("appearance",MODE_PRIVATE).getBoolean("glass",false);
         window.setStatusBarColor(C_BG);
         window.setNavigationBarColor(C_CARD);
         if (Build.VERSION.SDK_INT >= 23) {
             window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         }
         buildUi();
+        if (savedInstanceState != null) controls.restore(savedInstanceState.getInt("controlMode",controls.defaultMode()));
         selectSection(savedInstanceState == null ? 0 : savedInstanceState.getInt("section", 0));
         registerNetworkWatcher();
         requestRuntimePermissions();
@@ -180,6 +187,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
     protected void onResume() {
         super.onResume();
         appVisible = true;
+        syncControls();
         refreshNetworkBanner();
         if (networkBanner != null && networkCallback == null) networkBanner.postDelayed(networkPoll, 5000);
         if (savedScrollY >= 0 && mainScroll != null) {
@@ -196,6 +204,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
     @Override
     protected void onPause() {
         appVisible = false;
+        syncControls();
         if (bound && service != null) service.setAppVisible(false);
         if (networkBanner != null) networkBanner.removeCallbacks(networkPoll);
         if (mainScroll != null) {
@@ -211,6 +220,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        syncControls();
         if (!hasFocus) {
             View focused = getCurrentFocus();
             if (focused != null) focused.clearFocus();
@@ -250,7 +260,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFFDCEBFF, 0xFFF5FAFF}));
+                new int[]{0xFFD8F4E9, 0xFFFFFAF4}));
         root.setClipToPadding(false);
         setContentView(root);
 
@@ -260,7 +270,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
         int edge = dp(Math.max(0, (getResources().getConfiguration().screenWidthDp - 1120)/2));
         boolean shortScreen = getResources().getConfiguration().screenHeightDp < 480;
         header.setPadding(edge + dp(18), dp(shortScreen?3:14), edge + dp(14), dp(shortScreen?3:10));
-        header.setBackgroundColor(0xCAFFFFFF);
+        header.setBackgroundColor(Color.TRANSPARENT);
         root.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         LinearLayout titles = new LinearLayout(this);
@@ -278,7 +288,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
 
         TextView subtitle = connectionCaption = new TextView(this);
         subtitle.setText(Lang.t("未连接 · 查看设备", "Offline · Devices"));
-        subtitle.setOnClickListener(v -> selectSection(3));
+        subtitle.setOnClickListener(v -> selectSection(4));
         subtitle.setTextColor(C_MUTED);
         subtitle.setTextSize(12);
         subtitle.setPadding(0, dp(2), 0, 0);
@@ -292,10 +302,12 @@ public final class MainActivity extends Activity implements LinkService.Listener
         scanHeader.setGravity(Gravity.CENTER);
         scanHeader.setPadding(dp(10), dp(6), dp(8), dp(6));
         scanHeader.setOnClickListener(v -> openQrScanner());
+        scanHeader.setBackground(rounded(0xCCFFFFFF,dp(24),Color.WHITE,dp(1)));
         header.addView(scanHeader);
 
         ImageView settings = new ImageView(this);
         settings.setImageResource(R.drawable.ic_settings_gear);
+        settings.setColorFilter(C_TEXT);
         settings.setColorFilter(C_MUTED);
         settings.setContentDescription(Lang.t("设置", "Settings"));
         settings.setPadding(dp(12), dp(6), dp(12), dp(6));
@@ -317,7 +329,8 @@ public final class MainActivity extends Activity implements LinkService.Listener
         root.addView(viewport, new LinearLayout.LayoutParams(-1, 0, 1f));
         PageDeck deck = new PageDeck();
         viewport.addView(deck, new FrameLayout.LayoutParams(-1, -1));
-        View[] cards = {buildShortcutCard(), buildTextCard(), buildFileCard(), buildConnectionCard()};
+        controls = new ControlPage(this);
+        View[] cards = {buildShortcutCard(), controls, buildTextCard(), buildFileCard(), buildConnectionCard()};
         sections = new ScrollView[cards.length];
         for (int i = 0; i < cards.length; i++) {
             ScrollView scroll = sections[i] = new ScrollView(this);
@@ -328,7 +341,10 @@ public final class MainActivity extends Activity implements LinkService.Listener
             content.setOrientation(LinearLayout.VERTICAL);
             content.setPadding(dp(16), dp(4), dp(16), dp(16));
             content.setFocusableInTouchMode(true);
-            content.addView(cards[i]);
+            if (cards[i] == controls) {
+                content.setPadding(dp(12),0,dp(12),dp(10));
+                content.addView(controls,new LinearLayout.LayoutParams(-1,0,1f));
+            } else content.addView(cards[i]);
             scroll.addView(content, new FrameLayout.LayoutParams(-1, -2));
             deck.addView(scroll, new FrameLayout.LayoutParams(boundedWidth(i==0 ? 1120 : 820), -1, Gravity.CENTER_HORIZONTAL));
         }
@@ -339,8 +355,8 @@ public final class MainActivity extends Activity implements LinkService.Listener
         nav.setClipToOutline(true);
         nav.setClickable(true);
         nav.setClipChildren(false);
-        int[] symbols = { R.drawable.nav_keys, R.drawable.nav_text, R.drawable.nav_files, R.drawable.nav_device };
-        String[] names = {Lang.t("快捷", "Keys"), Lang.t("文本", "Text"), Lang.t("文件", "Files"), Lang.t("设备", "Device")};
+        int[] symbols = { R.drawable.nav_keys, R.drawable.nav_control, R.drawable.nav_text, R.drawable.nav_files, R.drawable.nav_device };
+        String[] names = {Lang.t("快捷", "Keys"), Lang.t("功能", "Tools"), Lang.t("文本", "Text"), Lang.t("文件", "Files"), Lang.t("设备", "Device")};
         for (int i = 0; i < tabs.length; i++) {
             int index = i;
             TextView tab = actionButton(names[i], false);
@@ -379,6 +395,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putInt("section", section);
+        state.putInt("controlMode",controls.mode());
         state.putCharSequence("filter",filter.getText().toString());
 
         int[] offsets = new int[sections.length];
@@ -398,6 +415,13 @@ public final class MainActivity extends Activity implements LinkService.Listener
         private final android.graphics.Paint rim = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.drawable.Drawable[] icons = new android.graphics.drawable.Drawable[tabs.length];
         private final android.graphics.Path lens = new android.graphics.Path();
+        private final android.graphics.Paint glint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Matrix shineMatrix = new android.graphics.Matrix();
+        private final android.graphics.RadialGradient shine = new android.graphics.RadialGradient(0,0,1,
+                new int[]{0xFFFFFFFF,0x94FFFFFF,0x00FFFFFF},new float[]{0,.42f,1},
+                android.graphics.Shader.TileMode.CLAMP);
+        private int lastIcon;
+        private long lastTick;
         private float finger, start, tail, light, edge;
         private long lastFrame;
         private boolean sliding;
@@ -408,7 +432,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
             setWillNotDraw(false);
             rim.setStyle(android.graphics.Paint.Style.STROKE);
             rim.setStrokeWidth(dp(1));
-            rim.setColor(0x996B96C1);
+            rim.setColor(0x806E9FCB);
         }
         private int innerWidth() { return Math.max(1, getWidth() - getPaddingLeft() - getPaddingRight()); }
         private int tabAt(float x) { return SheetMotion.section(x - getPaddingLeft(), innerWidth(), tabs.length); }
@@ -416,7 +440,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
             if (hover == i) return;
             hover = i;
             for (int n = 0; n < tabs.length; n++) {
-                int ink = n == i ? 0xFF194F96 : C_MUTED;
+                int ink = n == i ? 0xFF004F47 : C_MUTED;
                 tabs[n].setTextColor(ink);
                 icons[n].setTint(ink);
             }
@@ -434,12 +458,12 @@ public final class MainActivity extends Activity implements LinkService.Listener
             }
             final float from = finger, behind = tail, initial = light, pressure = edge;
             settle = ValueAnimator.ofFloat(0,1);
-            settle.setDuration(310);
+            settle.setDuration(330);
             settle.setInterpolator(new DecelerateInterpolator(1.5f));
             settle.addUpdateListener(a -> {
                 float f = (float)a.getAnimatedValue();
                 finger = from + (center - from)*f;
-                tail = behind + (center - behind)*f*f;
+                tail = behind + (center - behind)*f*(.22f+.78f*f);
                 edge = pressure*(1-f)*(1-1.4f*f);
                 light = Math.min(1f, (1-f)*(initial + 3*f));
                 invalidate();
@@ -449,8 +473,10 @@ public final class MainActivity extends Activity implements LinkService.Listener
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
             super.onSizeChanged(w,h,ow,oh);
             if (w <= 0 || h <= 0) return;
-            fill.setShader(new android.graphics.LinearGradient(0,0,0,h,0xFFF4FAFF,0xFFDCEBFC,
-                    android.graphics.Shader.TileMode.CLAMP));
+            fill.setShader(new android.graphics.LinearGradient(0,0,0,h,
+                    new int[]{0xFFEEFFF9,0xE6B4F3DE,0xE091E5CD,0xF5DBF9EE},
+                    new float[]{0,.30f,.81f,1},android.graphics.Shader.TileMode.CLAMP));
+            glint.setShader(shine);
             if (section >= 0) align(section, false);
         }
         private float clampCenter(float x) {
@@ -463,17 +489,17 @@ public final class MainActivity extends Activity implements LinkService.Listener
                 long now = android.os.SystemClock.uptimeMillis();
                 float dt = Math.max(1, Math.min(34, now-lastFrame));
                 lastFrame = now;
-                tail += (finger-tail)*(1f-(float)Math.exp(-dt/66f));
+                tail += (finger-tail)*(1f-(float)Math.exp(-dt/83f));
                 if (Math.abs(finger-tail) > .5f) postInvalidateOnAnimation();
             }
             float half = innerWidth() / (2f*tabs.length);
-            float lag = Math.max(-1f, Math.min(1f,(tail-finger)/half));
+            float lag = (float)Math.tanh((tail-finger)/Math.max(1f,half));
             // The rear of the lens follows more slowly. Pressure flattens the outer edge.
             float squeeze = Math.abs(edge);
             float bend = Math.abs(lag)*(1-squeeze);
-            float w = half*(.96f + .18f*bend - .16f*squeeze);
-            float h = (getHeight()/2f-getPaddingTop())*(1-.09f*bend+.085f*squeeze+.018f*light);
-            float cx = finger + half*(lag*.17f + edge*.14f);
+            float w = half*(.96f + .29f*bend - .16f*squeeze);
+            float h = (getHeight()/2f-getPaddingTop())*(1-.125f*bend+.085f*squeeze+.022f*light);
+            float cx = finger + half*(lag*.23f + edge*.14f);
             cx = Math.max(w+dp(2),Math.min(getWidth()-w-dp(2),cx));
             float cy = getHeight()/2f;
             float left = cx-w, right = cx+w;
@@ -487,6 +513,12 @@ public final class MainActivity extends Activity implements LinkService.Listener
             lens.cubicTo(left-.3f*rl,cy+h, left-.3f*rl,cy-h, left+rl,cy-h);
             lens.close();
             canvas.drawPath(lens,fill);
+            // Move the reflection towards the leading edge without allocating a new shader per frame.
+            shineMatrix.setScale(w*(.84f+.25f*bend),h*.89f);
+            shineMatrix.postTranslate(cx+w*(-.14f-.48f*lag+.26f*edge),cy-.81f*h);
+            shine.setLocalMatrix(shineMatrix);
+            glint.setAlpha((int)(105+112*light+35*bend));
+            canvas.drawPath(lens,glint);
             canvas.drawPath(lens,rim);
             for (int n=0; n<tabs.length; n++) {
                 float center = getPaddingLeft()+(2*n+1)*half;
@@ -502,6 +534,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
             } else if (e.getActionMasked() == MotionEvent.ACTION_MOVE && Math.abs(e.getX() - start) > slop) {
                 if (settle != null) settle.cancel();
                 sliding = true;
+                lastIcon = section;
                 lastFrame = android.os.SystemClock.uptimeMillis()-16;
                 track(e.getX());
                 return true;
@@ -512,7 +545,19 @@ public final class MainActivity extends Activity implements LinkService.Listener
             finger = clampCenter(x);
             edge = SheetMotion.pressure(x-finger, innerWidth()/(2f*tabs.length));
             light = 1f;
-            highlight(tabAt(x));
+            int next = tabAt(x);
+            highlight(next);
+            float half = innerWidth()/(2f*tabs.length);
+            float center = getPaddingLeft()+(2*next+1)*half;
+            // Only an actual drag entering the icon zone can tick, never align() or a tap.
+            if (sliding && next != lastIcon && Math.abs(finger-center) <= half*.55f) {
+                lastIcon = next;
+                long now = android.os.SystemClock.uptimeMillis();
+                if (now-lastTick >= 55) {
+                    lastTick = now;
+                    TouchFeedback.pulse(this, android.view.HapticFeedbackConstants.CLOCK_TICK);
+                }
+            }
             invalidate();
         }
         @Override public boolean onTouchEvent(MotionEvent e) {
@@ -616,6 +661,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
                 shortcutGrid.getChildAt(i).clearAnimation();
         }
         section = next;
+        syncControls();
         focusScrollY = -1;
         ScrollView page = mainScroll = sections[next];
         page.setVisibility(View.VISIBLE);
@@ -799,7 +845,9 @@ public final class MainActivity extends Activity implements LinkService.Listener
         add.setTextColor(C_ACCENT);
         add.setTextSize(13);
         add.setTypeface(Typeface.DEFAULT_BOLD);
-        add.setPadding(dp(10), dp(6), 0, dp(6));
+        add.setPadding(dp(15), dp(10), dp(15), dp(10));
+        add.setBackground(surface(C_ACCENT_SOFT,24));
+        pressFeedback(add);
         add.setOnClickListener(v -> showShortcutDialog(null));
         header.addView(add);
 
@@ -1056,7 +1104,8 @@ public final class MainActivity extends Activity implements LinkService.Listener
             LinearLayout tile = new LinearLayout(this);
             tile.setOrientation(LinearLayout.VERTICAL);
             tile.setPadding(dp(12), dp(10), dp(12), dp(10));
-            tile.setBackground(rounded(0xFFF1F6FF, dp(16), C_LINE, 1));
+            tile.setBackground(surface(0xFFF1F9F6,20));
+            pressFeedback(tile);
             GridLayout.LayoutParams params = new GridLayout.LayoutParams();
             params.width = 0;
             params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -1064,7 +1113,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
             tile.setMinimumHeight(dp(106));
             tile.setFocusable(true);
             tile.setForeground(new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(0x26165BD6), null,
+                    android.content.res.ColorStateList.valueOf(0x2600796A), null,
                     rounded(Color.WHITE, dp(12), 0, 0)));
             params.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
             params.setMargins(dp(4), dp(4), dp(4), dp(4));
@@ -1072,7 +1121,10 @@ public final class MainActivity extends Activity implements LinkService.Listener
 
             TextView icon = new TextView(this);
             icon.setText(iconFor(shortcut.type));
-            icon.setTextSize(18);
+            icon.setTextSize(16);
+            icon.setGravity(Gravity.CENTER);
+            icon.setBackground(rounded(0xFFFFFFFF,dp(12),C_LINE,1));
+            icon.setMinWidth(dp(35));icon.setMinHeight(dp(35));
             icon.setTextColor(C_ACCENT);
             tile.addView(icon);
 
@@ -1095,7 +1147,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
             tile.addView(type);
 
             tile.setOnClickListener(v -> {
-                v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                TouchFeedback.pulse(v, android.view.HapticFeedbackConstants.KEYBOARD_TAP);
                 executeShortcut(shortcut);
             });
             tile.setOnLongClickListener(v -> {
@@ -1312,7 +1364,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
         rescan.setTextSize(13);
         rescan.setTypeface(Typeface.DEFAULT_BOLD);
         rescan.setPadding(dp(12), dp(8), dp(12), dp(8));
-        rescan.setBackground(rounded(C_ACCENT_SOFT, dp(10), 0xFFDBEAFE, 1));
+        rescan.setBackground(rounded(C_ACCENT_SOFT, dp(10), 0xFFC6E9DB, 1));
         LinearLayout.LayoutParams rescanParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rescanParams.topMargin = dp(2);
@@ -1623,6 +1675,78 @@ public final class MainActivity extends Activity implements LinkService.Listener
         }
     }
 
+    private View keyPalette(EditText field) {
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        String[][] rows={{"←","↑","↓","→","Ctrl","Alt","Shift","Win"},
+                {"Esc","Tab","Enter","Space","Backspace","Delete","Insert","Home","End","PageUp","PageDown",
+                 "PrintScreen","Pause","BrowserBack","BrowserForward","Plus","Minus","Comma","Period","Slash",
+                 "Semicolon","Quote","Backtick","LeftBracket","RightBracket"}};
+        for(int i=0;i<rows.length;i++){
+            android.widget.HorizontalScrollView scroll=new android.widget.HorizontalScrollView(this);
+            scroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout strip=new LinearLayout(this);
+            scroll.addView(strip);
+            List<String> names=new ArrayList<>(java.util.Arrays.asList(rows[i]));
+            if(i==1){
+                for(int n=1;n<=24;n++) names.add(5+n,"F"+n);
+                for(int n=0;n<10;n++) names.add("NumPad"+n);
+            }
+            for(String name:names){
+                TextView chip=new TextView(this);
+                chip.setText(name);
+                chip.setContentDescription(KeyChord.normalize(name));
+                chip.setTextSize(name.length()==1?18:13);
+                chip.setGravity(Gravity.CENTER);
+                chip.setTextColor(C_ACCENT);
+                chip.setBackground(rounded(C_ACCENT_SOFT,dp(13),C_LINE,1));
+                chip.setMinWidth(dp(39));chip.setPadding(dp(9),0,dp(9),0);
+                chip.setOnClickListener(v->{
+                    field.setText(KeyChord.pick(field.getText().toString(),KeyChord.normalize(name)));
+                    field.setSelection(field.length());
+                    field.setError(null);
+                });
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(40));
+                lp.setMargins(0,dp(7),dp(5),0);
+                strip.addView(chip,lp);
+            }
+            box.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
+        }
+        return box;
+    }
+
+    void editSideKey(boolean left,String current,String label,java.util.function.BiConsumer<String,String> save) {
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        EditText name=new EditText(this);
+        name.setSingleLine();styleField(name);name.setText(label);
+        name.setHint(Lang.t("短名称（选填）","Short label (optional)"));
+        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(10)});
+        box.addView(name);
+        box.addView(sheetLabel(Lang.t("按键组合","Key combination")));
+        EditText key=new EditText(this);
+        key.setSingleLine();styleField(key);key.setText(current);
+        key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        box.addView(key);
+        box.addView(keyPalette(key));
+        String original=left?"alt+right":"alt+left";
+        box.addView(sheetRow(Lang.t("恢复默认","Reset to default"),original,()->{
+            key.setText(original);name.setText("");
+        }));
+        Dialog[] dialog=new Dialog[1];
+        dialog[0]=buildSheet(left?Lang.t("左侧键","Left side button"):Lang.t("右侧键","Right side button"),
+                Lang.t("左右滑动选键，也可以直接输入","Swipe for more keys or type a shortcut"),box,78,
+                Lang.t("保存","Save"),()->{
+                    String chord=KeyChord.normalize(key.getText().toString());
+                    if(!KeyChord.valid(chord)){
+                        key.setError(Lang.t("请补全按键组合，例如 Alt+←","Enter a combination such as Alt+←"));
+                        return;
+                    }
+                    save.accept(chord,name.getText().toString().trim());
+                    dialog[0].dismiss();
+                },null);
+    }
+
     private void showShortcutDialog(final Shortcut existing) {
         final Shortcut target = existing == null ? new Shortcut() : existing;
         if (existing == null) target.label = nextShortcutLabel();
@@ -1657,6 +1781,8 @@ public final class MainActivity extends Activity implements LinkService.Listener
         final LinearLayout argBlock = new LinearLayout(this);
         argBlock.setOrientation(LinearLayout.VERTICAL);
         argBlock.addView(arg);
+        android.widget.FrameLayout palette=new android.widget.FrameLayout(this);
+        argBlock.addView(palette);
         body.addView(argLabel);
         body.addView(argBlock);
 
@@ -1685,14 +1811,11 @@ public final class MainActivity extends Activity implements LinkService.Listener
 
         final String[] systemLabels = {
                 Lang.t("锁定电脑", "Lock PC"), Lang.t("睡眠", "Sleep"), Lang.t("显示桌面", "Show desktop"), Lang.t("静音", "Mute"), Lang.t("音量 +", "Volume +"), Lang.t("音量 -", "Volume −"),
-                Lang.t("关闭当前窗口", "Close window"), Lang.t("任务管理器", "Task Manager"), Lang.t("请选择预设命令", "Choose a preset.")
+                Lang.t("关闭当前窗口", "Close window"), Lang.t("任务管理器", "Task Manager")
         };
-        final String[] systemValues = {
-                "lock", "sleep", "show_desktop", "mute", "volume_up", "volume_down",
-                "close_window", "task_manager", "__custom__"
-        };
+        final String[] systemValues = SYSTEM_PRESETS.toArray(new String[0]);
         final String[] windowLabels = {
-                Lang.t("左半屏", "Left half"), Lang.t("右半屏", "Right half"), Lang.t("最大化", "Maximize"), Lang.t("最小化", "Minimize"), Lang.t("居中", "Center"), Lang.t("移到下一个显示器", "Next display"), Lang.t("自定义位置和尺寸", "Custom bounds")
+                Lang.t("左半屏", "Left half"), Lang.t("右半屏", "Right half"), Lang.t("最大化", "Maximize"), Lang.t("最小化", "Minimize"), Lang.t("居中", "Center"), Lang.t("移到下一个显示器", "Next display"), Lang.t("其他（输入窗口坐标和宽高）", "Other (enter window bounds)")
         };
         final String[] windowValues = {
                 "left", "right", "maximize", "minimize", "center", "next_monitor", "__custom__"
@@ -1706,11 +1829,15 @@ public final class MainActivity extends Activity implements LinkService.Listener
         final String[] hotkeyLabels = {
                 Lang.t("复制 Ctrl+C", "Copy Ctrl+C"), Lang.t("粘贴 Ctrl+V", "Paste Ctrl+V"), Lang.t("剪切 Ctrl+X", "Cut Ctrl+X"), Lang.t("撤销 Ctrl+Z", "Undo Ctrl+Z"), Lang.t("全选 Ctrl+A", "Select all Ctrl+A"), Lang.t("保存 Ctrl+S", "Save Ctrl+S"),
                 Lang.t("关闭当前窗口 Alt+F4", "Close Alt+F4"), Lang.t("切换窗口 Alt+Tab", "Switch Alt+Tab"), Lang.t("显示桌面 Win+D", "Desktop Win+D"), Lang.t("打开资源管理器 Win+E", "Explorer Win+E"),
-                Lang.t("运行 Win+R", "Run Win+R"), Lang.t("锁屏 Win+L", "Lock Win+L"), Lang.t("任务管理器 Ctrl+Shift+Esc", "Task Manager Ctrl+Shift+Esc"), Lang.t("其他（自定义英文）", "Other (custom)")
+                Lang.t("运行 Win+R", "Run Win+R"), Lang.t("锁屏 Win+L", "Lock Win+L"), Lang.t("任务管理器 Ctrl+Shift+Esc", "Task Manager Ctrl+Shift+Esc"),
+                "←   Left", "↑   Up", "↓   Down", "→   Right",
+                Lang.t("后退 Alt+←", "Back Alt+←"), Lang.t("前进 Alt+→", "Forward Alt+→"),
+                Lang.t("其他（自定义按键）", "Other (custom)")
         };
         final String[] hotkeyValues = {
                 "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "ctrl+a", "ctrl+s",
-                "alt+f4", "alt+tab", "win+d", "win+e", "win+r", "win+l", "ctrl+shift+esc", "__custom__"
+                "alt+f4", "alt+tab", "win+d", "win+e", "win+r", "win+l", "ctrl+shift+esc",
+                "left", "up", "down", "right", "alt+left", "alt+right", "__custom__"
         };
         final ChoiceState[] hotkeyChoice = new ChoiceState[1];
         hotkeyChoice[0] = choiceBlock(body, Lang.t("电脑按键", "PC keys"), hotkeyLabels[0], null);
@@ -1737,7 +1864,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
             if (command) {
                 commandChoice[0].labels = system ? systemLabels : windowLabels;
                 commandChoice[0].values = system ? systemValues : windowValues;
-                commandChoice[0].value.setText(commandChoice[0].labels[
+                commandChoice[0].value.setText(commandChoice[0].index < 0 ? Lang.t("原命令不可用，请重新选择","Unavailable. Choose a new command.") : commandChoice[0].labels[
                         Math.max(0, Math.min(commandChoice[0].index, commandChoice[0].labels.length - 1))]);
             }
             if (hotkey) {
@@ -1756,18 +1883,23 @@ public final class MainActivity extends Activity implements LinkService.Listener
             argLabel.setVisibility(!noArg && !appLabel && (!command || customCommand)
                     && (!hotkey || customHotkey) ? View.VISIBLE : View.GONE);
             argBlock.setVisibility(argLabel.getVisibility());
-            arg.setHint(Shortcut.hintFor(key));
+            if (customHotkey && palette.getChildCount()==0) palette.addView(keyPalette(arg));
+            palette.setVisibility(customHotkey?View.VISIBLE:View.GONE);
+            argLabel.setText(customCommand ? Lang.t("左边距、上边距、宽、高（像素）","X, Y, width, height (pixels)") : Lang.t("参数 / 指令","Value or command"));
+            arg.setHint(customCommand ? "40,40,800,600" : Shortcut.hintFor(key));
             appChoice[0].label.setVisibility(appLabel ? View.VISIBLE : View.GONE);
             appChoice[0].block.setVisibility(appLabel ? View.VISIBLE : View.GONE);
             commandChoice[0].label.setVisibility(command ? View.VISIBLE : View.GONE);
             commandChoice[0].block.setVisibility(command ? View.VISIBLE : View.GONE);
             hotkeyChoice[0].label.setVisibility(hotkey ? View.VISIBLE : View.GONE);
             hotkeyChoice[0].block.setVisibility(hotkey ? View.VISIBLE : View.GONE);
-            hint.setText(Shortcut.hintFor(key));
+            hint.setText(customCommand ? Lang.t("例如 40,40,800,600。宽和高需大于 100，副屏坐标可为负数。",
+                    "Example 40,40,800,600. Width and height must exceed 100. Coordinates may be negative.") : Shortcut.hintFor(key));
             hint.setVisibility(noArg && !appLabel ? View.GONE : View.VISIBLE);
         };
 
         typeChoice[0].row.setOnClickListener(v -> showChoiceSheet(Lang.t("动作类型", "Action"), typeLabels, typeIndex[0], idx -> {
+            if (idx == typeIndex[0]) return;
             typeIndex[0] = idx;
             String key = typeKeys[idx];
             arg.setText("");
@@ -1786,6 +1918,8 @@ public final class MainActivity extends Activity implements LinkService.Listener
                 }));
         commandChoice[0].row.setOnClickListener(v -> showChoiceSheet(Lang.t("电脑命令", "PC command"), commandChoice[0].labels,
                 commandChoice[0].index, idx -> {
+                    if ("__custom__".equals(commandChoice[0].values[idx]) &&
+                            KeyChord.windowBounds(arg.getText().toString())==null) arg.setText("");
                     commandChoice[0].index = idx;
                     refresh.run();
                 }));
@@ -1801,7 +1935,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
             boolean system = Shortcut.PC_SYSTEM.equals(initialKey);
             commandChoice[0].labels = system ? systemLabels : windowLabels;
             commandChoice[0].values = system ? systemValues : windowValues;
-            int index = commandChoice[0].values.length - 1;
+            int index = system ? -1 : commandChoice[0].values.length - 1;
             for (int i = 0; i < commandChoice[0].values.length; i++) {
                 if (commandChoice[0].values[i].equals(target.arg)) { index = i; break; }
             }
@@ -1834,22 +1968,26 @@ public final class MainActivity extends Activity implements LinkService.Listener
             } else if (Shortcut.PC_HOTKEY.equals(key)) {
                 argument = hotkeyValues[hotkeyChoice[0].index];
                 if ("__custom__".equals(argument)) {
-                    argument = arg.getText().toString().trim();
-                    if (argument.isEmpty()) {
-                        toast(Lang.t("请输入自定义按键组合", "Enter a key combination."));
+                    argument = KeyChord.normalize(arg.getText().toString());
+                    if (!KeyChord.valid(argument)) {
+                        arg.setError(Lang.t("请补全按键组合，例如 Ctrl+↑", "Enter a combination such as Ctrl+↑"));
                         return;
                     }
                 }
             } else if (Shortcut.PC_SYSTEM.equals(key) || Shortcut.PC_WINDOW.equals(key)) {
+                if (commandChoice[0].index < 0) {
+                    toast(Lang.t("请重新选择电脑命令","Choose a new PC command"));
+                    return;
+                }
                 argument = commandChoice[0].values[commandChoice[0].index];
                 if (Shortcut.PC_SYSTEM.equals(key) && !SYSTEM_PRESETS.contains(argument)) {
                     toast(Lang.t("请选择预设系统命令", "Select a system preset."));
                     return;
                 }
                 if ("__custom__".equals(argument)) {
-                    argument = arg.getText().toString().trim();
-                    if (argument.isEmpty()) {
-                        toast(Lang.t("输入窗口位置和尺寸，例如 40,40,800,600", "Enter x,y,width,height, e.g. 40,40,800,600."));
+                    argument = KeyChord.windowBounds(arg.getText().toString());
+                    if (argument == null) {
+                        arg.setError(Lang.t("请输入四个整数，宽高须大于 100，例如 40,40,800,600", "Enter x,y,width,height with both dimensions above 100."));
                         return;
                     }
                 }
@@ -1895,6 +2033,38 @@ public final class MainActivity extends Activity implements LinkService.Listener
                 body, 67, Lang.t("保存", "Save"), saveAction, deleteAction);
     }
 
+    private void testVibration(View source) {
+        int mode = TouchFeedback.mode(this);
+        if (mode == TouchFeedback.OFF) {
+            toast(Lang.t("应用震动已关闭，请先选择震动模式", "Choose a vibration mode first"));
+            return;
+        }
+        TouchFeedback.Result result = TouchFeedback.pulse(source, android.view.HapticFeedbackConstants.LONG_PRESS);
+        if (result == TouchFeedback.Result.NO_MOTOR) {
+            showInfoSheet(Lang.t("未检测到振动马达", "No vibration motor detected"),
+                    Lang.t("系统没有提供可用的振动马达。摇杆进入翻页模式时仍会变色。",
+                            "Android did not report a usable motor. The joystick still changes color in scroll mode."));
+            return;
+        }
+        String title;
+        switch (result) {
+            case DISABLED: title = Lang.t("触感反馈已关闭", "Touch feedback is off"); break;
+            case FAILED: title = Lang.t("系统未接受震动请求", "Vibration unavailable"); break;
+            case SYSTEM_FEEDBACK: title = Lang.t("已请求系统触感反馈", "System feedback requested"); break;
+            default: title = Lang.t("已发送测试震动", "Vibration requested");
+        }
+        String tip = mode == TouchFeedback.INDEPENDENT
+                ? Lang.t("如果没有震感，请检查系统的媒体振动强度、省电和勿扰设置。部分设备会限制应用震动。",
+                        "If you felt nothing, check media vibration, battery saver and Do Not Disturb. Some devices restrict vibration.")
+                : Lang.t("如果没有震感，可在应用中选「独立震动」，或打开系统触感反馈。",
+                        "If you felt nothing, try Independent vibration or enable system touch feedback.");
+        showConfirmSheet(title, tip,
+                Lang.t("打开声音设置", "Sound settings"), () -> {
+                    try { startActivity(new Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)); }
+                    catch (Exception ignored) { toast(Lang.t("请手动打开系统设置", "Open system settings manually")); }
+                });
+    }
+
     private void showSettings() {
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -1903,7 +2073,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
         LinearLayout statusBox = new LinearLayout(this);
         statusBox.setOrientation(LinearLayout.VERTICAL);
         statusBox.setPadding(dp(16), dp(13), dp(16), dp(13));
-        statusBox.setBackground(rounded(C_ACCENT_SOFT, dp(14), 0xFFDBEAFE, 1));
+        statusBox.setBackground(rounded(C_ACCENT_SOFT, dp(14), 0xFFC6E9DB, 1));
         TextView stateTitle = new TextView(this);
         stateTitle.setText(connected ? Lang.t("已连接电脑", "Connected") : Lang.t("当前未连接", "Offline"));
         stateTitle.setTextColor(connected ? C_GREEN : C_MUTED);
@@ -1919,6 +2089,22 @@ public final class MainActivity extends Activity implements LinkService.Listener
         stateDetail.setPadding(0, dp(4), 0, 0);
         statusBox.addView(stateDetail);
         body.addView(statusBox);
+        body.addView(sheetRow(Lang.t("增强玻璃质感","Enhanced glass"),
+                glass?Lang.t("已开启 · 点击切回轻量模式","On · Tap for light mode"):
+                Lang.t("点击开启高光和按压回弹，稍增绘制开销","Tap for highlights and spring feedback. Uses more resources."),
+                ()->{getSharedPreferences("appearance",MODE_PRIVATE).edit().putBoolean("glass",!glass).apply();recreate();}));
+        String vibrationTitle = Lang.t("震动模式", "Vibration mode");
+        String[] modes = { Lang.t("跟随系统触感", "System touch feedback"),
+                Lang.t("独立震动", "Independent vibration"), Lang.t("关闭", "Off") };
+        ChoiceState vibration = choiceBlock(body, vibrationTitle, modes[TouchFeedback.mode(this)], null);
+        vibration.row.setOnClickListener(v -> showChoiceSheet(vibrationTitle, modes, TouchFeedback.mode(this), index -> {
+            TouchFeedback.setMode(this, index);
+            vibration.value.setText(modes[index]);
+            if (index != TouchFeedback.OFF) TouchFeedback.pulse(body, android.view.HapticFeedbackConstants.LONG_PRESS);
+        }));
+        body.addView(sheetRow(Lang.t("测试震动", "Test vibration"),
+                Lang.t("模拟摇杆长按。独立震动受系统媒体振动设置影响。", "Test the joystick hold. Independent mode respects media vibration settings."),
+                () -> testVibration(body)));
         String[] languages = {Lang.t("跟随系统", "System default"), "中文", "English"};
         int current = Lang.choice(this);
         body.addView(sheetRow(Lang.t("界面语言", "Language"), languages[current], () ->
@@ -1965,99 +2151,64 @@ public final class MainActivity extends Activity implements LinkService.Listener
         toast(Lang.t("反馈邮箱已复制", "Email copied"));
     }
 
-    private static final String UPDATE_API =
-            "https://api.github.com/repos/Sandy2157/TapIsle/releases/latest";
-
     private boolean launchUpdateChecked;
+    private boolean checkingUpdate, manualUpdate;
 
     private void checkForUpdates(boolean silent) {
-        if (!silent) toast(Lang.t("正在检测更新…", "Checking for updates…"));
+        if (!silent) {
+            manualUpdate = true;
+            toast(Lang.t("正在检测更新…", "Checking for updates…"));
+        }
+        if (checkingUpdate) return;
+        checkingUpdate = true;
         new Thread(() -> {
-            HttpURLConnection conn = null;
             try {
-                conn = (HttpURLConnection) new URL(UPDATE_API).openConnection();
-                conn.setUseCaches(false);
-                conn.setRequestProperty("User-Agent", "TapIsle/" + Protocol.VERSION);
-                conn.setRequestProperty("Accept", "application/vnd.github+json");
-                conn.setConnectTimeout(10000);
-                conn.setReadTimeout(10000);
-                int code = conn.getResponseCode();
-                if (code == 404) {
-                    if (!silent) uiToast(Lang.t("还没有可用的 Release", "No release available"));
-                    return;
-                }
-                if (code != 200) {
-                    if (!silent) uiToast(Lang.t("检测更新失败（HTTP ", "Update check failed (HTTP ") + code + "）");
-                    return;
-                }
-                StringBuilder sb = new StringBuilder();
-                BufferedReader reader = new BufferedReader(
-                        new InputStreamReader(conn.getInputStream(), "UTF-8"));
-                String line;
-                while ((line = reader.readLine()) != null) sb.append(line);
-                reader.close();
-
-                JSONObject obj = new JSONObject(sb.toString());
-                String rawTag = obj.optString("tag_name", "");
-                if (!rawTag.matches("[vV]?[0-9]+(\\.[0-9]+){1,3}")) {
-                    if (!silent) uiToast(Lang.t("版本标签无效", "Invalid release tag"));
-                    return;
-                }
-                String tag = rawTag;
-                if (tag.startsWith("v") || tag.startsWith("V")) tag = tag.substring(1);
-                String body = obj.optString("body", "");
-                String repo = "https://github.com/Sandy2157/TapIsle/releases/";
-                String htmlUrl = repo + "tag/" + rawTag;
-                String apkUrl = null;
-                String apkName = null;
-                JSONArray assets = obj.optJSONArray("assets");
-                if (assets != null) {
-                    for (int i = 0; i < assets.length(); i++) {
-                        JSONObject asset = assets.optJSONObject(i);
-                        if (asset == null) continue;
-                        String name = asset.optString("name", "");
-                        String url = asset.optString("browser_download_url", "");
-                        if (("TapIsle-android.apk".equals(name) || "KeyDeck-android.apk".equals(name)) &&
-                                url.equals(repo + "download/" + rawTag + "/" + name)) {
-                            apkUrl = url;
-                            apkName = "TapIsle-v" + tag + ".apk";
-                            if (name.startsWith("TapIsle-")) break;
-                        }
-                    }
-                }
-                final String fTag = tag, fBody = body, fHtml = htmlUrl,
-                        fApkUrl = apkUrl, fApkName = apkName;
-                runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    if (compareVersions(fTag, Protocol.VERSION) > 0) {
-                        if (fApkUrl != null) {
-                            showUpdateSheet(fTag, fBody, fHtml, fApkUrl, fApkName);
-                        } else if (!silent) {
-                            toast(Lang.t("该版本未提供 Android 更新包", "No Android update in this release"));
-                        }
-                    } else if (!silent) {
-                        toast(Lang.t("当前已是最新版本 ", "Up to date: ") + Protocol.VERSION + Lang.t("（最新：", " (latest: ") + fTag + "）");
-                    }
-                });
-            } catch (Exception ex) {
-                if (!silent) uiToast(Lang.t("无法连接 GitHub：", "Cannot reach GitHub: ") + ex.getMessage());
-            } finally {
-                if (conn != null) conn.disconnect();
+                ReleaseCheck.Result result = ReleaseCheck.latest(url -> (HttpURLConnection) new URL(url).openConnection());
+                runOnUiThread(() -> finishUpdate(result, null));
+            } catch (Exception failure) {
+                runOnUiThread(() -> finishUpdate(null, failure));
             }
-        }).start();
+        }, "TapIsle-update").start();
     }
 
-    private static int compareVersions(String a, String b) {
-        String[] x = a.split("\\.");
-        String[] y = b.split("\\.");
-        int n = Math.max(x.length, y.length);
-        for (int i = 0; i < n; i++) {
-            int left = 0, right = 0;
-            try { if (i < x.length) left = Integer.parseInt(x[i].trim()); } catch (Exception ignored) { }
-            try { if (i < y.length) right = Integer.parseInt(y[i].trim()); } catch (Exception ignored) { }
-            if (left != right) return left < right ? -1 : 1;
+    private static String updateError(Throwable error) {
+        String message = error.getMessage();
+        if (error instanceof java.net.SocketTimeoutException) return Lang.t("连接超时", "Timed out");
+        if (error instanceof java.net.UnknownHostException) return Lang.t("域名解析失败", "DNS lookup failed");
+        if (error instanceof javax.net.ssl.SSLException) return Lang.t("安全连接失败", "TLS failure");
+        if (message != null && message.matches("HTTP [0-9]{3}")) return message;
+        if (error instanceof java.net.SocketException) return Lang.t("网络连接失败", "Connection failed");
+        return Lang.t("无法验证版本信息", "Could not verify version");
+    }
+
+    private void finishUpdate(ReleaseCheck.Result result, Exception failure) {
+        boolean manual = manualUpdate;
+        checkingUpdate = manualUpdate = false;
+        if (isFinishing() || isDestroyed()) return;
+        if (failure != null) {
+            if (!manual) return;
+            Throwable[] earlier = failure.getSuppressed();
+            String detail = earlier.length > 0 ? "API · " + updateError(earlier[earlier.length - 1]) + "\n" : "";
+            detail += "GitHub · " + updateError(failure) + "\n\n" +
+                    Lang.t("请确认手机可以访问 GitHub，或在浏览器中查看最新版本。", "Check your connection or view releases in your browser.");
+            showConfirmSheet(Lang.t("无法自动检测更新", "Update check unavailable"), detail,
+                    Lang.t("打开发布页", "Open releases"), () -> {
+                        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ReleaseCheck.REPO))); }
+                        catch (Exception ignored) { toast(Lang.t("无法打开浏览器", "Cannot open browser")); }
+                    });
+            return;
         }
-        return 0;
+        if (ReleaseCheck.compareVersions(result.version, Protocol.VERSION) > 0) {
+            if (result.apk != null || result.pageOnly) {
+                String notes = result.pageOnly ? Lang.t("请打开官方发布页查看说明和下载。", "Open the release page for notes and downloads.") : result.notes;
+                showUpdateSheet(result.version, notes, ReleaseCheck.REPO + "tag/" + result.tag,
+                        result.apk, "TapIsle-v" + result.version + ".apk");
+            } else if (manual) {
+                toast(Lang.t("该版本未提供 Android 更新包", "No Android update in this release"));
+            }
+        } else if (manual) {
+            toast(Lang.t("当前已是最新正式版 ", "Up to date with stable releases: ") + Protocol.VERSION);
+        }
     }
 
     private void showUpdateSheet(String version, String notes, String htmlUrl,
@@ -2095,7 +2246,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
         }
 
         holder[0] = buildSheet(Lang.t("发现新版本 ", "Update available: ") + version,
-                Lang.t("当前 ", "Current: ") + Protocol.VERSION + Lang.t(" · 可单独下载 APK", " · APK available"),
+                Lang.t("当前 ", "Current: ") + Protocol.VERSION + (apkUrl == null ? "" : Lang.t(" · 可单独下载 APK", " · APK available")),
                 body, 78, Lang.t("稍后", "Later"),
                 () -> { if (holder[0] != null) holder[0].dismiss(); }, null);
     }
@@ -2157,14 +2308,25 @@ public final class MainActivity extends Activity implements LinkService.Listener
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
 
-        ImageView intro = new ImageView(this);
-        intro.setImageResource(R.drawable.sponsor_intro);
-        intro.setAdjustViewBounds(true);
-        intro.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams introParams = new LinearLayout.LayoutParams(dp(120), dp(120));
-        introParams.gravity = Gravity.CENTER_HORIZONTAL;
-        introParams.topMargin = dp(4);
-        body.addView(intro, introParams);
+        LinearLayout portraits = new LinearLayout(this);
+        portraits.setGravity(Gravity.CENTER);
+        for (int resource : new int[]{R.drawable.sponsor_intro, R.drawable.sponsor_pearl}) {
+            ImageView portrait = new ImageView(this);
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeResource(getResources(), resource, options);
+            options.inJustDecodeBounds = false;
+            options.inSampleSize = 1;
+            while (options.outWidth / options.inSampleSize >= dp(220)) options.inSampleSize *= 2;
+            portrait.setImageBitmap(android.graphics.BitmapFactory.decodeResource(getResources(), resource, options));
+            portrait.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            portraits.addView(portrait, new LinearLayout.LayoutParams(dp(110), dp(110)));
+            portrait.setTranslationY(dp(12));
+            portrait.setAlpha(0f);
+            portrait.animate().alpha(1f).translationY(0).setStartDelay(resource == R.drawable.sponsor_intro ? 80 : 145)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator()).setDuration(300).start();
+        }
+        body.addView(portraits);
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -2356,6 +2518,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
     @Override
     public void onState(String state, String detail, boolean connected) {
         runOnUiThread(() -> {
+            syncControls();
             if (LinkService.STATE_CONNECTED.equals(state) || LinkService.STATE_ERROR.equals(state)) {
                 pairingAwaitingResult = false;
             }
@@ -2424,7 +2587,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
             if (textTransferInput != null && textTransferInput.length() > 0
                     && !textTransferInput.getText().toString().equals(text)) {
                 showConfirmSheet(Lang.t("收到电脑文本", "Text from PC"), Lang.t("当前输入框已有内容，要替换成刚收到的文本吗？", "Replace your current text with the new text?"),
-                        Lang.t("替换", "Replace"), () -> { textTransferInput.setText(text); selectSection(1); });
+                        Lang.t("替换", "Replace"), () -> { textTransferInput.setText(text); selectSection(2); });
                 return;
             }
             if (textTransferInput != null) textTransferInput.setText(text);
@@ -2610,6 +2773,13 @@ public final class MainActivity extends Activity implements LinkService.Listener
         }
     }
 
+    void pointerSheet(String name,String note,LinearLayout content,String apply,Runnable commit) {
+        Dialog[] sheet=new Dialog[1];
+        sheet[0]=buildSheet(name,note,content,commit==null?86:65,apply,commit==null?null:()->{
+            commit.run();sheet[0].dismiss();
+        },null);
+    }
+
     private Dialog buildSheet(String titleText, String subtitleText, LinearLayout body,
                               int heightPercent, String primaryText, final Runnable onPrimary,
                               final Runnable onDelete) {
@@ -2631,6 +2801,7 @@ public final class MainActivity extends Activity implements LinkService.Listener
         root.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable background = new GradientDrawable();
         background.setColor(C_CARD);
+        if(glass)background.setColors(new int[]{0xffe5fbf3,0xffffffff,0xfffcfbf7});
         float r = dp(22);
         background.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         background.setStroke(dp(1), C_LINE);
@@ -2938,14 +3109,31 @@ public final class MainActivity extends Activity implements LinkService.Listener
         return row;
     }
 
+    private GradientDrawable surface(int base,int radius){
+        if(!glass)return rounded(base,dp(radius),C_LINE,1);
+        GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{0xffffffff,base,0xc2e0f8ee,0xeefef7ed});
+        g.setCornerRadius(dp(radius));g.setStroke(dp(1),Color.WHITE);
+        return g;
+    }
+    private void pressFeedback(View v){
+        if(!glass)return;
+        v.setElevation(dp(2));
+        v.setOnTouchListener((item,event)->{
+            int a=event.getActionMasked();
+            if(a==MotionEvent.ACTION_DOWN || a==MotionEvent.ACTION_UP || a==MotionEvent.ACTION_CANCEL){
+                boolean down=a==MotionEvent.ACTION_DOWN;
+                float scale=down?.963f:1f;
+                item.animate().scaleX(scale).scaleY(scale).setDuration(down?85:275)
+                    .setInterpolator(down?new android.view.animation.DecelerateInterpolator():new android.view.animation.OvershootInterpolator(1.5f)).start();
+            }
+            return false;
+        });
+    }
     private LinearLayout card() {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable panel = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFFFFFFFF, 0xEAF9FCFF});
-        panel.setStroke(dp(1), C_LINE);
-        panel.setCornerRadius(dp(18));
-        layout.setBackground(panel);
+        layout.setBackground(surface(0xF9FFFFFF,26));
         return layout;
     }
 
@@ -2974,11 +3162,12 @@ public final class MainActivity extends Activity implements LinkService.Listener
         view.setTypeface(Typeface.DEFAULT_BOLD);
         view.setGravity(Gravity.CENTER);
         view.setPadding(dp(12), dp(12), dp(12), dp(12));
-        view.setBackground(primary ? rounded(C_ACCENT, dp(12), C_ACCENT, 0)
-                : rounded(C_ACCENT_SOFT, dp(12), C_LINE, 1));
+        view.setBackground(primary ? rounded(C_ACCENT, dp(23), C_ACCENT, 0)
+                : surface(C_ACCENT_SOFT,23));
+        pressFeedback(view);
         view.setMinHeight(dp(48));
         view.setForeground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(primary ? 0x44FFFFFF : 0x26165BD6),
+                android.content.res.ColorStateList.valueOf(primary ? 0x44FFFFFF : 0x2600796A),
                 null, rounded(Color.WHITE, dp(12), 0, 0)));
         view.setClickable(true);
         view.setFocusable(true);

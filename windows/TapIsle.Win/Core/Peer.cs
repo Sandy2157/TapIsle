@@ -26,6 +26,7 @@ namespace TapIsle.Core
     internal sealed class TcpPeer : IPeer
     {
         private readonly TcpClient _client;
+        internal readonly PointerInput Pointer = new PointerInput();
         private readonly NetworkStream _stream;
         private readonly SemaphoreSlim _sendLock = new SemaphoreSlim(1, 1);
         private int _closed;
@@ -131,6 +132,7 @@ namespace TapIsle.Core
         public void Close()
         {
             if (Interlocked.Exchange(ref _closed, 1) != 0) return;
+            Pointer.Dispose();
             try { _client.Close(); } catch { }
             var handler = Closed;
             if (handler != null)

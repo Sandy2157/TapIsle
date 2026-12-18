@@ -71,9 +71,9 @@ public final class Shortcut {
         if (OPEN_URL_PC.equals(type)) return Lang.t("例如 https://www.bilibili.com", "e.g. https://www.bilibili.com");
         if (OPEN_APP_PC.equals(type)) return Lang.t("电脑已添加的应用，或 notepad、calc、ms-settings:", "Saved PC apps, notepad, calc, ms-settings:");
         if (OPEN_APP_LABEL.equals(type)) return Lang.t("选择电脑端添加的应用标签", "Select a saved app.");
-        if (PC_HOTKEY.equals(type)) return Lang.t("例如 ctrl+c、ctrl+shift+s、alt+tab", "e.g. ctrl+c, ctrl+shift+s, alt+tab");
-        if (PC_SYSTEM.equals(type)) return "lock / sleep / show_desktop / mute / volume_up / volume_down / close_window / task_manager";
-        if (PC_WINDOW.equals(type)) return "left / right / maximize / minimize / center / next_monitor";
+        if (PC_HOTKEY.equals(type)) return Lang.t("左右滑动选键，也可输入 Ctrl+↑、Alt+Tab", "Swipe for more keys or type Ctrl+↑ or Alt+Tab");
+        if (PC_SYSTEM.equals(type)) return Lang.t("选择电脑端允许的系统操作", "Choose a system action allowed by the PC.");
+        if (PC_WINDOW.equals(type)) return Lang.t("作用于电脑当前的前台窗口", "Applies to the active window on your PC.");
         if (OPEN_URL_PHONE.equals(type)) return Lang.t("例如 https://www.baidu.com", "e.g. https://example.com");
         if (OPEN_APP_PHONE.equals(type)) return Lang.t("已安装应用的包名，例如 com.android.settings", "Package name, e.g. com.android.settings");
         if (PASTE_TEXT_PC.equals(type)) return Lang.t("要粘贴到电脑的固定文本", "Text to paste on your PC");

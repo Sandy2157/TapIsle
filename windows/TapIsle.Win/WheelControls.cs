@@ -5,6 +5,28 @@ using System.Windows.Forms;
 
 namespace TapIsle
 {
+    internal sealed class FormClicks : IMessageFilter, IDisposable
+    {
+        private readonly Form owner;
+        private readonly Action<Control> clicked;
+        public FormClicks(Form owner, Action<Control> clicked)
+        {
+            this.owner=owner;
+            this.clicked=clicked;
+            Application.AddMessageFilter(this);
+        }
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (m.Msg == 0x0201 && owner.Visible && !owner.IsDisposed) // WM_LBUTTONDOWN
+            {
+                var target=Control.FromChildHandle(m.HWnd);
+                if (target?.FindForm()==owner) clicked(target);
+            }
+            return false;
+        }
+        public void Dispose() => Application.RemoveMessageFilter(this);
+    }
+
     internal sealed class WheelTextBox : TextBox
     {
         public ScrollableControl ScrollPage { get; set; }

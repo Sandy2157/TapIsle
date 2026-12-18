@@ -76,13 +76,13 @@ namespace TapIsle.Core
             "toggle_hotkey", "enable_hotkey", "disable_hotkey", "notify"
         };
 
-        public static readonly string[] TypeLabels =
+        public static string[] TypeLabels => new string[]
         {
             UiText.T("按键组合", "Key combo"), UiText.T("打开网址", "Open URL"), UiText.T("打开应用或文件", "Open app or file"), UiText.T("写入剪贴板", "Copy text"), UiText.T("系统命令", "System"), UiText.T("窗口命令", "Window"), UiText.T("延迟(毫秒)", "Delay (ms)"),
             UiText.T("切换快捷键", "Toggle shortcut"), UiText.T("启用快捷键", "Enable shortcut"), UiText.T("停用快捷键", "Disable shortcut"), UiText.T("电脑通知", "PC notification")
         };
 
-        public static readonly string[] SystemLabels =
+        public static string[] SystemLabels => new string[]
         {
             UiText.T("锁定电脑", "Lock PC"), UiText.T("睡眠", "Sleep"), UiText.T("显示桌面", "Show desktop"), UiText.T("静音", "Mute"), UiText.T("音量 +", "Volume +"), UiText.T("音量 -", "Volume −"),
             UiText.T("关闭当前窗口", "Close window"), UiText.T("任务管理器", "Task Manager"), UiText.T("自定义…", "Custom")
@@ -92,7 +92,7 @@ namespace TapIsle.Core
             "lock", "sleep", "show_desktop", "mute", "volume_up", "volume_down",
             "close_window", "task_manager", "__custom__"
         };
-        public static readonly string[] WindowLabels =
+        public static string[] WindowLabels => new string[]
         {
             UiText.T("左半屏", "Left half"), UiText.T("右半屏", "Right half"), UiText.T("最大化", "Maximize"), UiText.T("最小化", "Minimize"), UiText.T("居中", "Center"), UiText.T("下一个显示器", "Next monitor"), UiText.T("自定义…", "Custom")
         };
@@ -148,7 +148,7 @@ namespace TapIsle.Core
                 error = UiText.T("快捷键不能为空", "Enter a shortcut.");
                 return false;
             }
-            string[] parts = combo.ToLowerInvariant().Split(new[] { '+' }, StringSplitOptions.RemoveEmptyEntries);
+            string[] parts = combo.ToLowerInvariant().Replace('＋','+').Split('+');
             if (parts.Length == 0)
             {
                 error = UiText.T("快捷键格式不正确", "Invalid shortcut");
@@ -190,8 +190,12 @@ namespace TapIsle.Core
                 int.TryParse(name.Substring(1), out int f) && f >= 1 && f <= 24)
                 return (uint)(0x70 + f - 1);
 
+            if (name.Length==7 && name.StartsWith("numpad",StringComparison.Ordinal) && name[6]>='0' && name[6]<='9')
+                return (uint)(0x60+name[6]-'0');
             switch (name)
             {
+                case "browserback": return 0xA6;
+                case "browserforward": return 0xA7;
                 case "space": return 0x20;
                 case "tab":
                 case "tap": return 0x09;
@@ -211,10 +215,10 @@ namespace TapIsle.Core
                 case "pgup": return 0x21;
                 case "pagedown":
                 case "pgdn": return 0x22;
-                case "left": return 0x25;
-                case "right": return 0x27;
-                case "up": return 0x26;
-                case "down": return 0x28;
+                case "←": case "arrowleft": case "left": return 0x25;
+                case "→": case "arrowright": case "right": return 0x27;
+                case "↑": case "arrowup": case "up": return 0x26;
+                case "↓": case "arrowdown": case "down": return 0x28;
                 case "printscreen": return 0x2C;
                 case "pause": return 0x13;
                 case "minus": return 0xBD;
@@ -273,6 +277,12 @@ namespace TapIsle.Core
             }
         }
 
+        public static bool MatchesMessage(string combo, long data)
+        {
+            return TryParse(combo,out uint mods,out uint key,out _) &&
+                ((data >> 16) & 0xffff)==key && (data & 0x0f)==mods;
+        }
+
         public static string Format(uint modifiers, uint key)
         {
             var parts = new List<string>();
@@ -286,6 +296,10 @@ namespace TapIsle.Core
 
         public static string KeyName(uint vk)
         {
+            if (vk>=0x60 && vk<=0x69) return "numpad"+(vk-0x60);
+            if (vk==0xA6) return "browserback";
+            if (vk==0xA7) return "browserforward";
+            if (vk==0x5B) return "win";
             if (vk >= 'A' && vk <= 'Z') return ((char)vk).ToString().ToLowerInvariant();
             if (vk >= '0' && vk <= '9') return ((char)vk).ToString();
             if (vk >= 0x70 && vk <= 0x87) return "f" + (vk - 0x70 + 1);
@@ -533,21 +547,65 @@ namespace TapIsle.Core
             keybd_event(vk, 0, KeyUp, UIntPtr.Zero);
         }
 
-        public static void SendCombo(string combo)
+        [DllImport("user32.dll")]
+        private static extern short GetAsyncKeyState(int vk);
+
+        internal static async Task WaitForTriggerRelease(int key, CancellationToken token, Func<int,bool> down=null)
+        {
+            if (down==null) down=vk=>(GetAsyncKeyState(vk)&0x8000)!=0;
+            var watch=Stopwatch.StartNew();
+            while (down(key) || down(0x11) || down(0x12) || down(0x10) || down(0x5B) || down(0x5C))
+            {
+                if(watch.ElapsedMilliseconds>=2500)
+                    throw new TimeoutException(UiText.T("快捷键仍被按住，已取消本次动作","Shortcut still held. Action cancelled."));
+                await Task.Delay(10,token).ConfigureAwait(false);
+            }
+            token.ThrowIfCancellationRequested();
+        }
+
+        // INPUT's union must also fit MOUSEINPUT (8 bytes larger than KEYBDINPUT).
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct KeyboardData {
+            public ushort Key,Scan;
+            public uint Flags,Time;
+            public UIntPtr Extra;
+            private uint padding1,padding2;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct KeyInput { public uint Type; public KeyboardData Data; }
+        [DllImport("user32.dll",SetLastError=true)]
+        private static extern uint SendInput(uint count,KeyInput[] events,int size);
+
+        internal static KeyInput[] ComboEvents(string combo)
         {
             uint mods, key;
             string error;
             if (!HotkeyParser.TryParse(combo, out mods, out key, out error))
                 throw new ArgumentException(error);
-            var pressed = new System.Collections.Generic.List<byte>();
-            if ((mods & HotkeyParser.ModControl) != 0) { keybd_event(0x11, 0, 0, UIntPtr.Zero); pressed.Add(0x11); }
-            if ((mods & HotkeyParser.ModAlt) != 0) { keybd_event(0x12, 0, 0, UIntPtr.Zero); pressed.Add(0x12); }
-            if ((mods & HotkeyParser.ModShift) != 0) { keybd_event(0x10, 0, 0, UIntPtr.Zero); pressed.Add(0x10); }
-            if ((mods & HotkeyParser.ModWin) != 0) { keybd_event(0x5B, 0, 0, UIntPtr.Zero); pressed.Add(0x5B); }
-            keybd_event((byte)key, 0, 0, UIntPtr.Zero);
-            keybd_event((byte)key, 0, KeyUp, UIntPtr.Zero);
-            for (int i = pressed.Count - 1; i >= 0; i--)
-                keybd_event(pressed[i], 0, KeyUp, UIntPtr.Zero);
+            var keys = new List<ushort>(5);
+            if ((mods & HotkeyParser.ModControl) != 0) keys.Add(0x11);
+            if ((mods & HotkeyParser.ModAlt) != 0) keys.Add(0x12);
+            if ((mods & HotkeyParser.ModShift) != 0) keys.Add(0x10);
+            if ((mods & HotkeyParser.ModWin) != 0) keys.Add(0x5B);
+            keys.Add((ushort)key);
+            var events=new KeyInput[keys.Count*2];
+            for(int i=0;i<keys.Count;i++){
+                ushort vk=keys[i];
+                bool extended=(vk>=0x21 && vk<=0x28) || (vk>=0x2c && vk<=0x2e) ||
+                    vk==0x5B || vk==0xA6 || vk==0xA7;
+                var input=new KeyInput{Type=1,Data=new KeyboardData{Key=vk,Flags=extended?1u:0u}};
+                events[i]=input;
+                input.Data.Flags|=KeyUp;
+                events[events.Length-i-1]=input;
+            }
+            return events;
+        }
+
+        public static void SendCombo(string combo)
+        {
+            var events=ComboEvents(combo);
+            if (SendInput((uint)events.Length,events,Marshal.SizeOf(typeof(KeyInput)))!=events.Length)
+                throw new InvalidOperationException(UiText.T("系统未接受按键组合，请检查目标窗口权限","Windows rejected the shortcut. Check target window permissions."));
         }
 
         public static void WinD()

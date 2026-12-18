@@ -15,7 +15,23 @@ namespace TapIsle.Core
                 using (var data = generator.CreateQrCode(text, QRCodeGenerator.ECCLevel.M))
                 using (var code = new QRCode(data))
                 {
-                    if (maxSide > 0) pixelsPerModule = Math.Max(1, maxSide / data.ModuleMatrix.Count);
+                    // Snap module edges to pixels, including the four-module quiet zone.
+                    int count = data.ModuleMatrix.Count;
+                    if (maxSide >= count)
+                    {
+                        var image = new Bitmap(maxSide, maxSide);
+                        int Edge(int i) => (i * maxSide + count / 2) / count;
+                        using (var g = Graphics.FromImage(image))
+                        {
+                            g.Clear(Color.White);
+                            for (int y = 0; y < count; y++)
+                                for (int x = 0; x < count; x++)
+                                    if (data.ModuleMatrix[y][x])
+                                        g.FillRectangle(Brushes.Black, Edge(x), Edge(y), Edge(x+1)-Edge(x), Edge(y+1)-Edge(y));
+                        }
+                        return image;
+                    }
+                    if (maxSide > 0) return null;
                     return code.GetGraphic(pixelsPerModule, Color.Black, Color.White, true);
                 }
             }

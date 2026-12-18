@@ -20,7 +20,7 @@ namespace TapIsle
         private void BuildGroupBar(Panel parent)
         {
 
-            _protection = SmallButton(UiText.T("防循环卡死", "Loop guard"), 260);
+            _protection = SmallButton(UiText.T("防循环卡死", "Loop guard"), 292);
             _protection.Name = "IndependentProtection";
             _protection.AccessibleDescription = UiText.T("独立保护，始终启用。点击编辑组合键", "Always on. Click to edit the key combination.");
             _protection.Left = parent.ClientSize.Width - _protection.Width - 18;
@@ -71,7 +71,7 @@ namespace TapIsle
                 _protection.Visible = emergency != null;
                 if (emergency != null) {
                     bool registered = _registeredHotkeys.Values.Contains(emergency);
-                    _protection.Text = UiText.T("防循环卡死   ·   ", "Guard   ·   ") + emergency.Combo + (registered ? UiText.T("   编辑", "   Edit") : UiText.T("   未注册", "   Unbound"));
+                    _protection.Text = UiText.T("防循环卡死  ·  ", "Guard  ·  ") + emergency.Combo + (registered ? UiText.T("  编辑", "  Edit") : UiText.T("  未注册", "  Unbound"));
                     _protection.ForeColor = registered ? Theme.Accent : Theme.Danger;
                 }
                 var group=CurrentGroup;
@@ -264,6 +264,8 @@ namespace TapIsle
                 };
                 done.Click+=(s,e)=>d.Close();
                 redraw(CurrentGroup);
+                Theme.Apply(d);
+                remove.ForeColor=Theme.Danger;
                 d.ShowDialog(this);
             }
         }

@@ -56,7 +56,7 @@ namespace TapIsle
             {
                 Text = UiText.T("发现新版本 ", "Update available: ") + latest,
                 Font = new Font(Font.FontFamily, 12f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(15, 23, 42),
+                ForeColor = Theme.Accent,
                 AutoSize = true,
                 Left = 18,
                 Top = 16
@@ -95,7 +95,7 @@ namespace TapIsle
                 Top = 312,
                 Width = 544,
                 Height = 20,
-                ForeColor = Color.FromArgb(71, 85, 105)
+                ForeColor = Theme.Muted
             };
             Controls.Add(_status);
 
@@ -111,7 +111,7 @@ namespace TapIsle
             };
             Controls.Add(_progress);
 
-            _download = new Button
+            _download = new MainForm.SoftButton
             {
                 Text = release.IsZip ? UiText.T("下载免安装版", "Download ZIP") : UiText.T("立即下载并安装", "Install update"),
                 Left = 18,
@@ -123,7 +123,7 @@ namespace TapIsle
             _download.Click += (s, e) => StartDownload();
             Controls.Add(_download);
 
-            _page = new Button
+            _page = new MainForm.SoftButton
             {
                 Text = UiText.T("打开发布页", "Release page"),
                 Left = 200,
@@ -137,7 +137,7 @@ namespace TapIsle
             };
             Controls.Add(_page);
 
-            _later = new Button
+            _later = new MainForm.SoftButton
             {
                 Text = UiText.T("稍后", "Later"),
                 Left = 462,
@@ -149,6 +149,9 @@ namespace TapIsle
             Controls.Add(_later);
 
             CancelButton = _later;
+            if (_download.Enabled) _download.BackColor = Theme.Accent;
+            else { _download.Visible = false; _page.Left = 18; _page.BackColor = Theme.Accent; }
+            Theme.Apply(this);
             FormClosing += (s, e) =>
             {
                 if (_client != null && _client.IsBusy)

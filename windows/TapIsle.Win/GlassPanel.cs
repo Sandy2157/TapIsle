@@ -32,29 +32,32 @@ namespace TapIsle
             if (Width <= 4 || Height <= 4) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             var rect = new Rectangle(1, 1, Width - 3, Height - 3);
-            using (var path = RoundRect(rect, Radius))
-            using (Brush brush = Theme.StrongGlass
-                ? (Brush)new LinearGradientBrush(new Rectangle(0, 0, 1, 720), FillTop, FillBottom, 90f) { WrapMode = WrapMode.TileFlipY }
-                : new SolidBrush(FillTop))
+            int radius = Theme.StrongGlass ? Math.Max(Radius, Font.Height) : Radius;
+            using (var path = RoundRect(rect, radius))
             using (var pen = new Pen(BorderColor, 1f))
             {
-                e.Graphics.FillPath(brush, path);
+                var g=e.Graphics;
                 if (Theme.StrongGlass)
                 {
-                    using (var light = new LinearGradientBrush(new Rectangle(0, 0, 1152, 720), Color.FromArgb(162, 255, 255, 255),
-                        Color.FromArgb(0, 255, 255, 255), 18f))
+                    // Coordinates follow the panel, including when a transparent child repaints a slice.
+                    using (var wash = new LinearGradientBrush(rect, FillTop, FillBottom, 28f))
+                    using (var light = new LinearGradientBrush(rect, Color.FromArgb(238, Color.White),
+                        Color.FromArgb(75, Color.White), 74f))
+                    using (var rim = new Pen(light, 4f) {Alignment=PenAlignment.Inset})
                     {
-                        light.WrapMode = WrapMode.TileFlipXY;
-                        light.Blend = new Blend { Positions = new[] {0f, .38f, .65f, 1f}, Factors = new[] {.08f, .98f, .65f, 1f} };
-                        e.Graphics.FillPath(light, path);
+                        wash.InterpolationColors=new ColorBlend {
+                            Positions=new[]{0f,.29f,.55f,.86f,1f},
+                            Colors=new[]{FillTop,Color.FromArgb(255,255,254),Color.FromArgb(248,252,251),
+                                FillBottom,Color.FromArgb(252,245,248)}
+                        };
+                        g.FillPath(wash,path);
+                        g.DrawPath(rim,path);
                     }
-                    using (var rim = new Pen(Color.FromArgb(220, 255, 255, 255), 3))
-                        e.Graphics.DrawPath(rim, path);
                 }
-                e.Graphics.DrawPath(pen, path);
-                // subtle frosted highlight along the top edge
+                else using(var brush=new SolidBrush(FillTop)) g.FillPath(brush,path);
+                g.DrawPath(pen,path);
                 using (var highlight = new Pen(Color.FromArgb(170, 255, 255, 255), 1f))
-                    e.Graphics.DrawLine(highlight, rect.Left + Radius, rect.Top + 1, rect.Right - Radius, rect.Top + 1);
+                    g.DrawLine(highlight, rect.Left + radius, rect.Top + 1, rect.Right - radius, rect.Top + 1);
             }
         }
 

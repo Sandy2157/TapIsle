@@ -11,24 +11,25 @@ namespace TapIsle.Core
     /// </summary>
     internal static class WebSessions
     {
-        private static readonly ConcurrentDictionary<string, DateTime> Tokens =
-            new ConcurrentDictionary<string, DateTime>(StringComparer.Ordinal);
+        private struct Session { public DateTime Expires; public bool Paired; }
+        private static readonly ConcurrentDictionary<string, Session> Tokens =
+            new ConcurrentDictionary<string, Session>(StringComparer.Ordinal);
         private static readonly TimeSpan Lifetime = TimeSpan.FromDays(30);
 
-        public static string Create()
+        public static string Create(bool paired)
         {
             string token = NewToken();
-            Tokens[token] = DateTime.UtcNow.Add(Lifetime);
+            Tokens[token] = new Session {Expires=DateTime.UtcNow.Add(Lifetime), Paired=paired};
             return token;
         }
 
-        public static bool IsValid(string token)
+        public static bool IsValid(string token, bool requirePaired=false)
         {
             if (string.IsNullOrEmpty(token)) return false;
-            DateTime expires;
-            if (!Tokens.TryGetValue(token, out expires)) return false;
-            if (expires > DateTime.UtcNow) return true;
-            DateTime removed;
+            Session session;
+            if (!Tokens.TryGetValue(token, out session)) return false;
+            if (session.Expires > DateTime.UtcNow) return !requirePaired || session.Paired;
+            Session removed;
             Tokens.TryRemove(token, out removed);
             return false;
         }

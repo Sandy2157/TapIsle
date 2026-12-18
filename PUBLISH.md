@@ -13,6 +13,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\Test-Release.ps1
 
 输出位于 `dist`。离线测试检查版本比较、附件选择、摘要核对、网页请求来源、远程应用目标和网页副本。根目录 `web/index.html` 是主文件，修改时同步 `windows/TapIsle.Win/web/index.html`。图标源文件位于 `docs/brand/tapisle.svg`，桌面编译还需要 `docs/icon.png` 和 `windows/TapIsle.Win/app.ico`。
 
+使用 `windows\TapIsle.Win\build.ps1 -TestRules` 可额外编译并运行智能规则测试。运行 `dist\TapIsle.RuleTests.exe --live` 会启动短时测试进程并等待下一次整分钟触发。测试使用独立临时配置，无需接入手机。不要将测试 EXE 打进免安装包。
+
 安装版使用带简体中文语言文件的 Inno Setup 7 编译 `installer/TapIsle.iss`，先完成 Windows 构建。安装器支持中文和英文。
 
 ## Android
@@ -31,14 +33,14 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File android\TapIsleAndroid\b
 
 1. 更新 Windows 的 `Core/Protocol.cs`、`AssemblyInfo.cs`，Android 的 `Protocol.java`、`app/build.gradle` 和 `build-apk.ps1`，以及安装器和两份网页里的版本号。递增 Android versionCode。运行离线测试。
 2. 免安装 ZIP 根目录应有 `TapIsle.exe`、`TapIsle.Headless.exe`、`QRCoder.dll`、`web`、`assets`、许可与说明文件。排除旧版程序、个人配置、签名材料和 SDK。
-3. 在 GitHub 创建正式 Release，标签使用 `v1.0.2` 这样的数字版本。按下表命名附件，发布说明会显示在客户端。勾选为最新正式版前核对附件。
+3. 在 GitHub 创建正式 Release，标签使用 `v1.1.0` 这样的数字版本。按下表命名附件，发布说明会显示在客户端。勾选为最新正式版前核对附件。
 
-| 内容 | v1.0.2 示例 |
+| 内容 | v1.1.0 示例 |
 | --- | --- |
-| Windows 安装版 | `TapIsle-v1.0.2-Setup.exe` |
-| Windows 免安装版 | `TapIsle-v1.0.2.zip` |
+| Windows 安装版 | `TapIsle-v1.1.0-Setup.exe` |
+| Windows 免安装版 | `TapIsle-v1.1.0.zip` |
 | Android | `TapIsle-android.apk` |
-| 可选的完整源码快照 | `TapIsle-v1.0.2-source.zip` |
+| 可选的完整源码快照 | `TapIsle-v1.1.0-source.zip` |
 | 文件校验值 | `SHA256.txt` |
 
 4. 发布后匿名访问最新版本接口，检查 `tag_name`、`assets[].name`、`browser_download_url` 和 `digest`。安装版优先下载 Setup，免安装版优先下载程序 ZIP。内置 Windows 下载仅接受具有有效 SHA-256 的匹配附件。Android 选取对应的 APK，最终安装仍需用户确认。

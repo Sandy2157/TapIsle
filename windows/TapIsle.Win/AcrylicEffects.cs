@@ -7,7 +7,6 @@ namespace TapIsle
     internal static class AcrylicEffects
     {
         private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
-        private const int DWMWA_TRANSITIONS_FORCEDISABLED = 3;
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
@@ -18,11 +17,13 @@ namespace TapIsle
         public static void Apply(Form form, bool enabled)
         {
             if (form == null || !form.IsHandleCreated) return;
+            ApplyChrome(form, enabled);
+        }
+
+        internal static void ApplyChrome(Form form, bool enabled)
+        {
             try
             {
-                // Do not stretch a snapshot of the previous layout over the new client area.
-                int disable = 1;
-                DwmSetWindowAttribute(form.Handle, DWMWA_TRANSITIONS_FORCEDISABLED, ref disable, sizeof(int));
                 int chrome = System.Drawing.ColorTranslator.ToWin32(enabled ? Theme.ChromeStrong : Theme.Chrome);
                 int ink = System.Drawing.ColorTranslator.ToWin32(Theme.Text);
                 DwmSetWindowAttribute(form.Handle, 35, ref chrome, sizeof(int));

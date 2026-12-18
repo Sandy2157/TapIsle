@@ -212,6 +212,8 @@ namespace TapIsle.Core
                 (g.Id == h.GroupId || (string.IsNullOrEmpty(h.GroupId) && g == Groups[0]))));
         }
         public bool Active(HotkeyBinding h) { return GroupActive(h) && h.Enabled; }
+        public List<SmartRule> Rules { get; set; } = new List<SmartRule>();
+        public bool RulesPaused { get; set; }
         public List<HotkeyBinding> Hotkeys { get; set; }
 
         public AppSettings()
@@ -275,6 +277,8 @@ namespace TapIsle.Core
                         s.Apps = Json.List<AppEntry>(loaded, "Apps") ?? new List<AppEntry>();
                         s.Groups = Json.List<HotkeyGroup>(loaded, "Groups") ?? s.Groups;
                         s.Hotkeys = Json.List<HotkeyBinding>(loaded, "Hotkeys") ?? new List<HotkeyBinding>();
+                        s.Rules = Json.List<SmartRule>(loaded,"Rules") ?? new List<SmartRule>();
+                        s.RulesPaused = Json.Bool(loaded,"RulesPaused",false);
                         s.Normalize();
                         return s;
                     }
@@ -328,6 +332,21 @@ namespace TapIsle.Core
             {
                 if (string.IsNullOrWhiteSpace(app.Id)) app.Id = Guid.NewGuid().ToString("N");
                 if (string.IsNullOrWhiteSpace(app.Label)) app.Label = UiText.T("应用", "App");
+            }
+            if (Rules == null) Rules = new List<SmartRule>();
+            Rules.RemoveAll(r=>r==null);
+            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var r in Rules)
+            {
+                if (string.IsNullOrWhiteSpace(r.Id) || !ids.Add(r.Id)) {
+                    r.Id=Guid.NewGuid().ToString("N"); r.Enabled=false; ids.Add(r.Id);
+                }
+                if(r.Actions==null || r.Conditions==null || r.Actions.Contains(null) || r.Conditions.Contains(null))
+                {
+                    r.Enabled=false;
+                    r.Actions=(r.Actions ?? new List<HotkeyAction>()).Where(a=>a!=null).ToList();
+                    r.Conditions=(r.Conditions ?? new List<RuleCondition>()).Where(c=>c!=null).ToList();
+                }
             }
             if (Groups == null) Groups = new List<HotkeyGroup>();
             var seen = new HashSet<string>();

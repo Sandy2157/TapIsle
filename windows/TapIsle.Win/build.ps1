@@ -1,3 +1,4 @@
+param([switch]$TestRules)
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent (Split-Path -Parent $here)
@@ -89,6 +90,9 @@ function Build-Exe($target, $out, $define) {
     if (Test-Path $webIndex) { $compilerArgs += "/resource:$webIndex,TapIsle.Web.index.html" }
     if ($define) { $compilerArgs += "/define:$define" }
     foreach ($r in $refs) { if (Test-Path $r) { $compilerArgs += "/reference:$r" } }
+    if ($define -eq 'RULE_TESTS') {
+        $compilerArgs += "/main:TapIsle.RuleTests", "$root\tools\RuleTests.cs"
+    }
     $compilerArgs += $sources
     & $csc @compilerArgs
     if ($LASTEXITCODE -ne 0) { throw "build failed: $out" }
@@ -106,3 +110,10 @@ if (Test-Path $assets) {
     Copy-Item (Join-Path $assets '*.png') (Join-Path $dist 'assets') -Force
 }
 
+
+if ($TestRules) {
+    $test = Join-Path $dist 'TapIsle.RuleTests.exe'
+    Build-Exe 'exe' $test 'RULE_TESTS'
+    & $test
+    if ($LASTEXITCODE) { throw 'Rule tests failed' }
+}

@@ -125,10 +125,7 @@ namespace TapIsle.Core
         {
             return Task.Run(() => Dispatch(() =>
             {
-                if ((combo ?? "").IndexOf("win", StringComparison.OrdinalIgnoreCase) >= 0)
-                    NativeMethods.SendCombo(combo);
-                else
-                    SendKeys.SendWait(HotkeyParser.ToSendKeys(combo));
+                NativeMethods.SendCombo(combo);
                 return true;
             }));
         }

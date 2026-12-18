@@ -17,14 +17,14 @@ namespace TapIsle
 {
     internal sealed partial class MainForm : Form
     {
-        private static readonly Color Bg = Theme.Background;
-        private static readonly Color CardBg = Color.White;
-        private static readonly Color TextColor = Theme.Text;
-        private static readonly Color Muted = Theme.Muted;
-        private static readonly Color Accent = Theme.Accent;
+        private static Color Bg => Theme.Background;
+        private static Color CardBg => Theme.Surface;
+        private static Color TextColor => Theme.Text;
+        private static Color Muted => Theme.Muted;
+        private static Color Accent => Theme.Accent;
         private static readonly Color Green = Color.FromArgb(22, 163, 74);
         private static readonly Color Red = Color.FromArgb(220, 38, 38);
-        private static readonly Color Line = Theme.ChromeBorder;
+        private static Color Line => Theme.ChromeBorder;
 
         private readonly AppController _controller;
         private readonly bool _startMinimized;
@@ -75,6 +75,20 @@ namespace TapIsle
         private CheckBox _acrylicBlur;
         private CheckBox _runAtStartup;
         private NotifyIcon _tray;
+        private Icon _originalBrand, _jadeBrand;
+        [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr icon);
+        private static Bitmap JadeMark(Bitmap source){
+            var result=new Bitmap(96,96);
+            using(var g=Graphics.FromImage(result))
+            using(var colors=new ImageAttributes()){
+                g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+                colors.SetColorMatrix(new ColorMatrix {
+                    Matrix11=.29f, Matrix21=.71f, Matrix22=.22f, Matrix12=.78f
+                });
+                g.DrawImage(source,new Rectangle(0,0,96,96),0,0,source.Width,source.Height,GraphicsUnit.Pixel,colors);
+            }
+            return result;
+        }
         private Button _serviceButton;
         private string _lastClipboard = string.Empty;
         private int _currentPage;
@@ -84,22 +98,25 @@ namespace TapIsle
         private void RefreshStartupState()
         {
             _startupState.Text = AppController.StartupState();
+            _startupState.Width = Math.Max(180, TextRenderer.MeasureText(_startupState.Text, _startupState.Font).Width + 32);
+            _startupState.Left = _runAtStartup.Right + 14;
         }
 
         private void SetLoginStartup()
         {
-            if (_controller.ApplyStartupSetting(_runAtStartup.Checked)) {
-                _controller.Settings.RunAtStartup = _runAtStartup.Checked;
-                _controller.Settings.Save();
-            } else {
-                _runAtStartup.Checked = _controller.Settings.RunAtStartup;
+            bool previous = _controller.Settings.RunAtStartup;
+            bool applied = _controller.ApplyStartupSetting(_runAtStartup.Checked);
+            if (applied) _controller.Settings.RunAtStartup = _runAtStartup.Checked;
+            if (!applied || !_controller.Settings.TrySave()) {
+                if (applied) _controller.ApplyStartupSetting(previous);
+                _runAtStartup.Checked = _controller.Settings.RunAtStartup = previous;
                 MessageBox.Show(this, UiText.T("无法保存启动项。请解压到固定的短路径，再检查 Windows 启动应用。", "Could not save startup. Extract to a short, permanent path and check Startup Apps."), "TapIsle");
             }
             RefreshStartupState();
         }
         private bool _refreshing;
         private readonly Dictionary<int, HotkeyBinding> _registeredHotkeys = new Dictionary<int, HotkeyBinding>();
-        private readonly Dictionary<int, DateTime> _hotkeyCooldown = new Dictionary<int, DateTime>();
+        private readonly Dictionary<string, DateTime> _hotkeyCooldown = new Dictionary<string, DateTime>();
         private readonly HashSet<string> _executingHotkeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _runningActionChain = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly object _executingLock = new object();
@@ -219,16 +236,19 @@ namespace TapIsle
             };
             header.Controls.Add(subtitle);
             var find = new Panel { Name = "FindBar", Left = 170, Top = 20, Width = 400, Height = 42, BackColor = Theme.Background };
+            var searchFocus=new GlassSpring(find,21);
             find.Paint += (s,e) => {
                 var r = find.ClientRectangle;
                 if (r.Width < 24 || r.Height < 24) return;
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 e.Graphics.Clear(header.BackColor);
                 r.Inflate(-1,-1);
-                using(var p = RoundedPath(r,12))
+                float focus=searchFocus.Moving?searchFocus.Value:(find.ContainsFocus?1:0);
+                using(var p = RoundedPath(r,Theme.StrongGlass?r.Height/2:12))
                 using(var b = new SolidBrush(find.BackColor))
-                using(var pen = new Pen(find.ContainsFocus ? Accent : Theme.Border)){
-                    e.Graphics.FillPath(b,p);
+                using(var pen = new Pen(Theme.StrongGlass?Theme.Mix(Theme.Border,Accent,focus):find.ContainsFocus ? Accent : Theme.Border)){
+                    if(Theme.StrongGlass)Theme.PaintLens(e.Graphics,r,p,find.BackColor,false,focus,.35f);
+                    else e.Graphics.FillPath(b,p);
                     e.Graphics.DrawPath(pen,p);
                 }
             };
@@ -262,14 +282,15 @@ namespace TapIsle
                 if (_currentPage != 0) SelectPage(0);
                 RefreshHotkeys();
                 RefreshApps();
+                RefreshRules();
             };
             _search.KeyDown += (s,e) =>
             {
                 if (e.KeyCode == Keys.Escape) { _search.Clear(); e.SuppressKeyPress = true; }
             };
             header.Controls.Add(find);
-            _search.GotFocus += (s,e) => find.Invalidate();
-            _search.LostFocus += (s,e) => find.Invalidate();
+            _search.GotFocus += (s,e) => {searchFocus.To(1);find.Invalidate();};
+            _search.LostFocus += (s,e) => {searchFocus.To(0);find.Invalidate();};
 
             var headerStatus = new Panel { Anchor = AnchorStyles.Top | AnchorStyles.Right, Width = 190, Height = header.Height, BackColor = Theme.Chrome };
             _chromePanels.Add(headerStatus);
@@ -333,7 +354,7 @@ namespace TapIsle
             find.FontChanged += (s,e) => layoutBar();
             Shown += (s,e) => layoutBar();
 
-            var sidebar = new Panel { Dock = DockStyle.Left, Width = 168, BackColor = Theme.Chrome, Padding = new Padding(14, 16, 14, 16) };
+            var sidebar = new GlassSidebar { Dock = DockStyle.Left, Width = 168, BackColor = Theme.Chrome, Padding = new Padding(14, 16, 14, 16) };
             _chromePanels.Add(sidebar);
             Controls.Add(sidebar);
             var wordmark = new SingleLineTitle {Text="TapIsle", Left=57, Top=0, Height=82, Width=110,
@@ -352,11 +373,17 @@ namespace TapIsle
             Bitmap mark;
             using (var stream = typeof(MainForm).Assembly.GetManifestResourceStream("TapIsle.Brand.png"))
             using (var image = Image.FromStream(stream)) mark = new Bitmap(image);
-            sidebar.Disposed += (s,e) => mark.Dispose();
+            var jade=JadeMark(mark);
+            _originalBrand=Icon;
+            IntPtr handle=jade.GetHicon();
+            try { _jadeBrand=(Icon)Icon.FromHandle(handle).Clone(); }
+            finally { DestroyIcon(handle); }
+            sidebar.Disposed += (s,e) => {mark.Dispose();jade.Dispose();};
+            Disposed += (s,e)=>_jadeBrand.Dispose();
             sidebar.Paint += (s,e) => {
                 float k = wordmark.Left / 57f;
                 e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                e.Graphics.DrawImage(mark, 17*k, 24*k, 34*k, 34*k);
+                e.Graphics.DrawImage(Theme.StrongGlass ? jade : mark, 17*k, 24*k, 34*k, 34*k);
             };
             sidebar.Paint += (s, e) => { using (var pen = new Pen(Line)) e.Graphics.DrawLine(pen, sidebar.Width - 1, 0, sidebar.Width - 1, sidebar.Height); };
 
@@ -477,12 +504,12 @@ namespace TapIsle
 
             _pairQr = new PictureBox
             {
-                Width = 154,
-                Height = 154,
+                Width = 180,
+                Height = 180,
                 SizeMode = PictureBoxSizeMode.CenterImage,
                 BackColor = Color.White,
                 BorderStyle = BorderStyle.FixedSingle,
-                Left = top.Width - 176,
+                Left = top.Width - 202,
                 Top = connectHint.Bottom + 8,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 Visible = false
@@ -492,8 +519,8 @@ namespace TapIsle
             _pairMode = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Width = 154,
-                Left = top.Width - 176,
+                Width = 180,
+                Left = top.Width - 202,
                 Top = _pairQr.Top + _pairQr.Height + 8,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
@@ -508,7 +535,7 @@ namespace TapIsle
                 RefreshState();
             };
             top.Controls.Add(_pairMode);
-            _qrNote = new Label { Left = _pairMode.Left - 52, Width = 206, Height = 28,
+            _qrNote = new Label { Left = _pairMode.Left - 66, Width = 246, Height = 32,
                 Top = _pairMode.Bottom + 6, Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 TextAlign = ContentAlignment.MiddleRight, ForeColor = Muted };
             top.Controls.Add(_qrNote);
@@ -567,7 +594,7 @@ namespace TapIsle
 
             _installLabel = new Label
             {
-                Text = UiText.T("手机首次安装：把 APK 放到程序目录，手机浏览器打开下载页", "Put the APK in the app folder and open the download page on your phone."),
+                Text = "",
                 ForeColor = Muted,
                 AutoSize = false,
                 Width = 480,
@@ -761,7 +788,7 @@ namespace TapIsle
                     form.Controls.Add(pairedEmpty);
                 }
 
-                var disconnect = new Button
+                var disconnect = new SoftButton
                 {
                     Text = UiText.T("断开选中手机", "Disconnect"),
                     Width = 132,
@@ -797,7 +824,7 @@ namespace TapIsle
                 };
                 form.Controls.Add(disconnect);
 
-                var delete = new Button
+                var delete = new SoftButton
                 {
                     Text = UiText.T("删除选中配对", "Forget"),
                     Width = 132,
@@ -849,7 +876,7 @@ namespace TapIsle
                     Anchor = AnchorStyles.Left | AnchorStyles.Bottom
                 };
                 form.Controls.Add(webBlockNote);
-                var allowWeb = new Button
+                var allowWeb = new SoftButton
                 {
                     Text = UiText.T("允许网页端重新连接", "Allow web reconnect"),
                     Width = 190,
@@ -869,7 +896,7 @@ namespace TapIsle
                 form.Controls.Add(allowWeb);
                 hint.Left = 510;
 
-                var close = new Button
+                var close = new SoftButton
                 {
                     Text = UiText.T("关闭", "Close"),
                     Width = 90,
@@ -954,7 +981,7 @@ namespace TapIsle
                 hint.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
                 form.Controls.Add(hint);
 
-                var copy = new Button
+                var copy = new SoftButton
                 {
                     Text = UiText.T("复制路径", "Copy path"),
                     Width = 100,
@@ -983,7 +1010,7 @@ namespace TapIsle
                     Top = form.ClientSize.Height - 78
                 };
                 form.Controls.Add(webBlockNote);
-                var allowWeb = new Button
+                var allowWeb = new SoftButton
                 {
                     Text = UiText.T("允许网页端重新连接", "Allow web reconnect"),
                     Width = 190,
@@ -1002,7 +1029,7 @@ namespace TapIsle
                 form.Controls.Add(allowWeb);
                 hint.Left = 510;
 
-                var close = new Button
+                var close = new SoftButton
                 {
                     Text = UiText.T("关闭", "Close"),
                     Width = 90,
@@ -1022,7 +1049,9 @@ namespace TapIsle
 
         private Panel BuildQuickPage()
         {
-            var page = NewScrollPage();
+            var page = new AcrylicPanel { AutoScroll = true };
+            var canvas = new SurfaceHost { BackColor = Theme.Background, Margin = Padding.Empty };
+            page.Controls.Add(canvas);
 
             var apps = NewCard(330);
             var appsTitle = NewTitle(UiText.T("应用标签", "Apps"));
@@ -1096,7 +1125,8 @@ namespace TapIsle
             Shown += (s,e) => fitShortcut();
             _hotkeysList.Columns.Add(UiText.T("动作序列", "Actions"), 150);
             _hotkeysList.ShowItemToolTips = true;
-            _hotkeysList.Columns.Add(UiText.T("状态", "Status"), 80);
+            int statusWidth = TextRenderer.MeasureText(UiText.T("注册失败", "Group off"), _hotkeysList.Font).Width + 22;
+            _hotkeysList.Columns.Add(UiText.T("状态", "Status"), Math.Max(80,statusWidth));
             _hotkeysList.Left = 18;
             _hotkeysList.Top = _groupBar.Bottom + 8;
             _hotkeysList.Width = hotkeys.Width - 36;
@@ -1120,66 +1150,97 @@ namespace TapIsle
             hotkeys.Controls.Add(_hotkeysList);
             ConnectGroupDrag();
 
-            var addHk = ActionButton(UiText.T("添加快捷键", "New shortcut"), 110);
+            var addHk = ActionButton(UiText.T("添加快捷键", "New shortcut"), UiText.English ? 150 : 124);
             addHk.Height = 32;
             addHk.Left = 18; addHk.Top = 332; addHk.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
             addHk.Click += (s, e) => AddHotkey();
             hotkeys.Controls.Add(addHk);
 
             var editHk = SmallButton(UiText.T("编辑", "Edit"), 70);
-            editHk.Left = 138; editHk.Top = 332; editHk.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+            editHk.Left = addHk.Right+10; editHk.Top = 332; editHk.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
             editHk.Click += (s, e) => EditSelectedHotkey();
             hotkeys.Controls.Add(editHk);
 
-            var removeHk = SmallButton(UiText.T("删除", "Delete"), 70);
-            removeHk.Left = 218; removeHk.Top = 332; removeHk.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+            var removeHk = SmallButton(UiText.T("删除", "Delete"), 88);
+            removeHk.ForeColor=Theme.Danger;
+            removeHk.Left = editHk.Right+10; removeHk.Top = 332; removeHk.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
             removeHk.Click += (s, e) => RemoveSelectedHotkey();
             hotkeys.Controls.Add(removeHk);
 
             var testHk = SmallButton(UiText.T("执行测试", "Test"), 105);
-            testHk.Left = 298; testHk.Top = 332; testHk.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+            testHk.Left = removeHk.Right+10; testHk.Top = 332; testHk.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
             testHk.Click += (s, e) => TestSelectedHotkey();
             hotkeys.Controls.Add(testHk);
-            AddCard(page, hotkeys);
-            AddCard(page, apps);
-            var stack = page.Controls.OfType<TableLayoutPanel>().First();
-            bool adjusting = false;
-            Action arrange = () =>
+            var rules=BuildRulesCard(page);
+            // Only clear on a click outside a list and its own commands. Losing
+            // keyboard focus also happens when opening the move menu or a dialog.
+            var clicks = new FormClicks(this, target => {
+                if (SelectedRule!=null && target != _rulesList && target != _editRule && target != _removeRule && target != _checkRule)
+                    _rulesList.ClearSelected();
+                if (_hotkeysList.SelectedIndices.Count>0 && target != _hotkeysList && target != editHk && target != removeHk && target != testHk && target != _moveTo)
+                    _hotkeysList.SelectedItems.Clear();
+            });
+            Disposed += (s,e) => clicks.Dispose();
+            canvas.Controls.AddRange(new Control[] { rules, hotkeys, apps });
+            bool adjusting = false, scrollCheckPending = false;
+            void ArrangeQuickPage()
             {
-                if (adjusting || !page.Visible || page.Width < 400) return;
+                if (adjusting || !page.Visible || page.Width < 400 || page.Height < 100) return;
+                // Resolve the scrollbar and both columns before moving any native list.
+                // A docked auto-size table otherwise sizes the old rows at the new width first.
+                int D(int v) => (int)Math.Round(v * page.DeviceDpi / 96f);
+                int gap = D(14), top = rules.Height + gap;
+                bool wide = page.Width >= D(1090);
+                bool rulesOnRight = page.Width >= D(1260) + SystemInformation.VerticalScrollBarWidth;
+                int leftY = rulesOnRight ? 0 : top;
+                int rightY = wide ? top : top + D(390) + gap;
+                int bottom = wide ? Math.Max(page.Height - D(16), Math.Max(leftY + D(390), rightY + D(330)))
+                                  : rightY + D(330);
+                int height = bottom + gap;
+                int width = Math.Max(D(624), page.Width -
+                    (height > page.Height ? SystemInformation.VerticalScrollBarWidth : 0));
+                int rightX = rulesOnRight ? Math.Min(width-D(600),(int)Math.Round(width*.58)) :
+                    wide ? (int)Math.Round(width*.62) : 0;
+                int leftWidth = wide ? rightX - D(16) : width;
+                var left = new Rectangle(0,leftY,leftWidth,bottom-leftY);
+                var right = new Rectangle(rightX,rightY,width-rightX,bottom-rightY);
+                if(!wide)left.Height=D(390);
+                int rulesX = rulesOnRight ? rightX : 0;
+                var ruleBox = new Rectangle(rulesX,0,width-rulesX,rules.Height);
+                var size = new Size(width,height);
+                if (canvas.Size == size && rules.Bounds == ruleBox && hotkeys.Bounds == left && apps.Bounds == right) return;
                 adjusting = true;
-                stack.SuspendLayout();
+                page.SuspendLayout();
+                canvas.SuspendLayout();
                 try
                 {
-                    float scale = page.DeviceDpi / 96f;
-                    bool wide = page.Width >= 1090 * scale;
-                    if (wide != (stack.ColumnCount == 2))
-                    {
-                        if (wide)
-                        {
-                            stack.ColumnCount = 2;
-                            stack.ColumnStyles[0].Width = 62;
-                            stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38));
-                            stack.SetCellPosition(apps, new TableLayoutPanelCellPosition(1, 0));
-                            hotkeys.Margin = new Padding(0, 0, (int)(16 * scale), 0);
-                        }
-                        else
-                        {
-                            stack.SetCellPosition(apps, new TableLayoutPanelCellPosition(0, 1));
-                            stack.ColumnStyles.RemoveAt(1);
-                            stack.ColumnCount = 1;
-                            stack.ColumnStyles[0].Width = 100;
-                            hotkeys.Margin = new Padding(0, 0, 0, (int)(14 * scale));
-                        }
-                    }
-                    int full = (int)Math.Max(390 * scale, page.ClientSize.Height - 16 * scale);
-                    hotkeys.Height = wide ? full : (int)(390 * scale);
-                    apps.Height = wide ? full : (int)(330 * scale);
+                    page.AutoScrollMinSize = size;
+                    canvas.Size = size;
+                    rules.Bounds = ruleBox;
+                    hotkeys.Bounds = left;
+                    apps.Bounds = right;
                 }
-                finally { stack.ResumeLayout(true); adjusting = false; }
-            };
-            page.SizeChanged += (s,e) => arrange();
-            page.VisibleChanged += (s,e) => arrange();
+                finally
+                {
+                    canvas.ResumeLayout(true);
+                    page.ResumeLayout(true);
+                    // ScrollableControl can retain the previous virtual width after a column change.
+                    adjusting = false;
+                    if (!scrollCheckPending && page.IsHandleCreated && page.HorizontalScroll.Visible && width <= page.ClientSize.Width)
+                    {
+                        scrollCheckPending = true;
+                        page.BeginInvoke((Action)(() => {
+                            scrollCheckPending = false;
+                            if (!page.IsDisposed && page.Visible && page.HorizontalScroll.Visible && canvas.Width <= page.ClientSize.Width)
+                                page.PerformLayout();
+                        }));
+                    }
+                }
+            }
+            rules.SizeChanged += (s,e) => ArrangeQuickPage();
+            page.SizeChanged += (s,e) => ArrangeQuickPage();
+            page.VisibleChanged += (s,e) => ArrangeQuickPage();
+            page.DpiChangedAfterParent += (s,e) => ArrangeQuickPage();
 
             RefreshApps();
             RefreshHotkeys();
@@ -1258,6 +1319,7 @@ namespace TapIsle
             if (MessageBox.Show(this, prompt, "TapIsle", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                 MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             _controller.Settings.Apps.RemoveAll(apps.Contains);
+            RefreshRuleReferences();
             RefreshApps();
             _controller.NotifyAppsChanged();
         }
@@ -1420,6 +1482,8 @@ namespace TapIsle
             _controller.Settings.Normalize();
             _controller.NotifyAppsChanged();
             ApplyHotkeys();
+            _rulesEngine?.GroupsChanged();
+            RefreshRuleReferences();
         }
 
         private void ToggleHotkeyBinding(HotkeyBinding binding)
@@ -1432,6 +1496,7 @@ namespace TapIsle
             }
             binding.Enabled = !binding.Enabled;
             PersistHotkeys();
+            hotkeySwitch.Start(_hotkeysList,binding,binding.Enabled);
             SetTransientStatus(binding.Label + (binding.Enabled ? UiText.T(" 已启用", " enabled") : UiText.T(" 已禁用", " disabled")));
         }
 
@@ -1543,7 +1608,7 @@ namespace TapIsle
             }
         }
 
-        private void ExecuteRegisteredHotkey(int id)
+        private void ExecuteRegisteredHotkey(int id, long data)
         {
             HotkeyBinding binding;
             if (!_registeredHotkeys.TryGetValue(id, out binding))
@@ -1551,25 +1616,41 @@ namespace TapIsle
                 Log.Warn(UiText.T("WM_HOTKEY 未找到绑定: ", "Unknown WM_HOTKEY binding: ") + id);
                 return;
             }
+            // Re-registering groups can reuse IDs while WM_HOTKEY is still queued.
+            if (!HotkeyParser.MatchesMessage(binding.Combo,data) || !_controller.Settings.Active(binding))
+            {
+                Log.Warn(UiText.T("已忽略过期的快捷键消息","Ignored stale hotkey message"));
+                return;
+            }
+            if(binding.Protected){ EmergencyStop(); return; }
             DateTime last;
-            if (_hotkeyCooldown.TryGetValue(id, out last) &&
+            if (_hotkeyCooldown.TryGetValue(binding.Id, out last) &&
                 (DateTime.UtcNow - last).TotalMilliseconds < 650)
             {
                 Log.Warn(UiText.T("已拦截快捷键自触发/循环: ", "Blocked shortcut loop: ") + binding.Label);
                 return;
             }
-            _hotkeyCooldown[id] = DateTime.UtcNow;
+            _hotkeyCooldown[binding.Id] = DateTime.UtcNow;
             if (!TryEnterExecuting(binding.Id))
             {
                 Log.Warn(UiText.T("已拦截快捷键重入: ", "Blocked repeat trigger: ") + binding.Label);
                 return;
             }
             Log.Info(UiText.T("开始执行快捷键: ", "Starting shortcut: ") + binding.Label);
+            var token = _sequenceStop.Token;
             Task.Run(async () =>
             {
                 try
                 {
-                    await RunBindingActionsAsync(binding);
+                    if (binding.Actions!=null && binding.Actions.Any(a=>a?.Type=="key" || a?.Type=="paste_text"))
+                    {
+                        await NativeMethods.WaitForTriggerRelease((int)((data>>16)&0xffff),token);
+                        bool current=false;
+                        RunOnUi(()=>current=_registeredHotkeys.TryGetValue(id,out var active) && active==binding &&
+                            HotkeyParser.MatchesMessage(active.Combo,data) && _controller.Settings.Active(active));
+                        if(!current)return;
+                    }
+                    await RunBindingActionsAsync(binding,token,false);
                     Log.Info(UiText.T("执行快捷键: ", "Run shortcut: ") + binding.Label);
                 }
                 catch (Exception ex)
@@ -1654,9 +1735,16 @@ namespace TapIsle
             }
         }
 
-        private async Task RunBindingActionsAsync(HotkeyBinding binding)
+        private Task RunBindingActionsAsync(HotkeyBinding binding)
         {
-            if (!_controller.Settings.GroupActive(binding) || binding.Actions == null) return;
+            return RunBindingActionsAsync(binding,_sequenceStop.Token,false);
+        }
+
+        private async Task RunBindingActionsAsync(HotkeyBinding binding, System.Threading.CancellationToken token, bool ruleRoot)
+        {
+            token.ThrowIfCancellationRequested();
+            if(binding.Protected){ RunOnUi(EmergencyStop); return; }
+            if ((!ruleRoot && !_controller.Settings.GroupActive(binding)) || binding.Actions == null) return;
             if (!TryEnterChain(binding.Id))
             {
                 Log.Warn(UiText.T("已拦截动作循环: ", "Blocked action loop: ") + binding.Label);
@@ -1666,18 +1754,24 @@ namespace TapIsle
             {
                 foreach (var action in binding.Actions)
                 {
-                    if (!_controller.Settings.GroupActive(binding)) return;
+                    token.ThrowIfCancellationRequested();
+                    if (!ruleRoot && !_controller.Settings.GroupActive(binding)) return;
+                    if(action?.Type=="delay" && int.TryParse(action.Arg,out int wait) && wait>=1 && wait<=60000)
+                    {
+                        await Task.Delay(wait,token);
+                        continue;
+                    }
                     if (action == null) continue;
                     if (string.Equals(action.Type, "toggle_hotkey", StringComparison.OrdinalIgnoreCase))
                     {
-                        RunOnUi(() => ToggleHotkey(action.Arg));
+                        RunOnUi(() => { if(!token.IsCancellationRequested) ToggleHotkey(action.Arg); });
                         continue;
                     }
                     if (string.Equals(action.Type, "enable_hotkey", StringComparison.OrdinalIgnoreCase)
                         || string.Equals(action.Type, "disable_hotkey", StringComparison.OrdinalIgnoreCase))
                     {
                         bool enable = string.Equals(action.Type, "enable_hotkey", StringComparison.OrdinalIgnoreCase);
-                        RunOnUi(() => SetHotkeysEnabled(action.Arg, enable));
+                        RunOnUi(() => { if(!token.IsCancellationRequested) SetHotkeysEnabled(action.Arg, enable); });
                         continue;
                     }
                     if (string.Equals(action.Type, "notify", StringComparison.OrdinalIgnoreCase))
@@ -1685,6 +1779,7 @@ namespace TapIsle
                         string text = string.IsNullOrWhiteSpace(action.Arg) ? UiText.T("TapIsle 快捷键已触发", "TapIsle shortcut triggered") : action.Arg;
                         RunOnUi(() =>
                         {
+                            if(token.IsCancellationRequested)return;
                             SetTransientStatus(text);
                             if (_tray != null) _tray.ShowBalloonTip(1800, "TapIsle", text, ToolTipIcon.Info);
                         });
@@ -1709,12 +1804,25 @@ namespace TapIsle
                                     Log.Warn(UiText.T("已拦截快捷键自循环: ", "Blocked self-trigger: ") + binding.Label);
                                     continue;
                                 }
-                                await RunBindingActionsAsync(target);
+                                await RunBindingActionsAsync(target,token,false);
                                 continue;
                             }
                         }
                     }
-                    await ActionRunner.RunAsync(new[] { action }, _controller.Clipboard, _controller.Settings);
+                    if(ruleRoot)
+                    {
+                        // Keep target lookup on the UI thread, and shell / OS work off it.
+                        var next=action;
+                        if(action.Type=="open_app")
+                        {
+                            if(Guid.TryParseExact(action.Arg,"N",out var appId) && !_controller.Settings.Apps.Any(a=>a.Id==action.Arg))
+                                throw new InvalidOperationException(UiText.T("目标应用已删除","Missing app."));
+                            string target=ActionRunner.ResolveApp(action.Arg,_controller.Settings);
+                            await Task.Run(()=>ActionExecutor.OpenApp(target),token);
+                        }
+                        else await Task.Run(()=>ActionRunner.RunAsync(new[]{next},_controller.Clipboard,_controller.Settings),token);
+                    }
+                    else await ActionRunner.RunAsync(new[] { action }, _controller.Clipboard, _controller.Settings);
                 }
             }
             finally
@@ -1731,11 +1839,7 @@ namespace TapIsle
                 action();
                 return;
             }
-            if (IsHandleCreated)
-            {
-                try { Invoke(action); return; } catch { }
-            }
-            action();
+            if (IsHandleCreated && !IsDisposed && !Disposing) Invoke(action);
         }
 
         private void SetHotkeysEnabled(string value, bool enabled)
@@ -1772,6 +1876,7 @@ namespace TapIsle
             }
             target.Enabled = !target.Enabled;
             PersistHotkeys();
+            hotkeySwitch.Start(_hotkeysList,target,target.Enabled);
             SetTransientStatus(target.Label + (target.Enabled ? UiText.T(" 已启用", " enabled") : UiText.T(" 已禁用", " disabled")));
         }
 
@@ -1803,6 +1908,25 @@ namespace TapIsle
         private const uint RDW_ALLCHILDREN = 0x0080;
         private const uint RDW_UPDATENOW = 0x0100;
 
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetDCEx(IntPtr hwnd, IntPtr region, uint flags);
+        [DllImport("user32.dll")]
+        private static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsZoomed(IntPtr hwnd);
+
+        private void PrimeSurface()
+        {
+            // Before the dock pass, the new client surface can be entirely uninitialized.
+            // A cached client DC deliberately includes children until their first paint.
+            var dc = GetDCEx(Handle, IntPtr.Zero, 2 /* DCX_CACHE */);
+            if (dc == IntPtr.Zero) return;
+            try {
+                using (var g = Graphics.FromHdc(dc)) g.Clear(Theme.StrongGlass ? Theme.BackdropTopStrong : Theme.Background);
+            } finally { ReleaseDC(Handle, dc); }
+        }
+
         private const int WM_HOTKEY = 0x0312;
 
         protected override void WndProc(ref Message m)
@@ -1810,7 +1934,7 @@ namespace TapIsle
             if (m.Msg == WM_HOTKEY)
             {
                 Log.Info(UiText.T("收到 WM_HOTKEY id=", "Received WM_HOTKEY id=") + m.WParam.ToInt32());
-                ExecuteRegisteredHotkey(m.WParam.ToInt32());
+                ExecuteRegisteredHotkey(m.WParam.ToInt32(),m.LParam.ToInt64());
                 return;
             }
 
@@ -1832,6 +1956,7 @@ namespace TapIsle
             _changingSize = true;
             try
             {
+                if (previous == 1 || (previous == 0 && IsZoomed(Handle))) PrimeSurface();
                 SuspendLayout();
                 try { base.WndProc(ref m); }
                 finally { ResumeLayout(true); }
@@ -2098,7 +2223,7 @@ namespace TapIsle
             card.Controls.Add(_portInput);
             card.Controls.Add(new Label
             {
-                Text = UiText.T("修改端口后需要重启服务；手机端会自动更新已记住的连接。", "Restart after changing the port. Saved connections update automatically."),
+                Text = UiText.T("回车或离开输入框后保存端口并重启服务。", "Enter or leave the field to save and restart the service."),
                 Left = 150,
                 Top = 89,
                 AutoSize = true,
@@ -2125,7 +2250,10 @@ namespace TapIsle
                 using (var dialog = new FolderBrowserDialog())
                 {
                     dialog.SelectedPath = _receiveInput.Text;
-                    if (dialog.ShowDialog(this) == DialogResult.OK) _receiveInput.Text = dialog.SelectedPath;
+                    if (dialog.ShowDialog(this) == DialogResult.OK) {
+                        _receiveInput.Text = dialog.SelectedPath;
+                        SavePreference(_receiveInput);
+                    }
                 }
             };
             card.Controls.Add(browse);
@@ -2156,7 +2284,7 @@ namespace TapIsle
 
             _runAtStartup = new SlideCheck
             {
-                Text = UiText.T("Windows 登录时自动启动（最小化到托盘）", "Start in tray when I sign in to Windows"),
+                Text = UiText.T("登录时自动启动到托盘", "Start in tray at sign-in"),
                 Left = 18,
                 Top = 244,
                 AutoSize = true,
@@ -2164,7 +2292,9 @@ namespace TapIsle
             };
             card.Controls.Add(_runAtStartup);
             _startupState = SmallButton("", 240);
-            _startupState.SetBounds(354, 241, 240, 27);
+            _startupState.SetBounds(354, 242, 240, 28);
+            _runAtStartup.SizeChanged += (s,e) => _startupState.Left = _runAtStartup.Right + 14;
+            _startupState.FontChanged += (s,e) => RefreshStartupState();
             _startupState.Click += (s,e) => {
                 try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:startupapps") { UseShellExecute = true }); }
                 catch { MessageBox.Show(this, UiText.T("请打开任务管理器的启动应用页。","Open Startup Apps in Task Manager."),"TapIsle"); }
@@ -2192,22 +2322,37 @@ namespace TapIsle
 
             _acrylicBlur = new SlideCheck
             {
-                Text = UiText.T("增强玻璃质感（渐变与边缘高光）", "Enhanced glass with gradients and highlights"),
+                Text = UiText.T("增强玻璃质感 · 雾玉", "Enhanced glass · Mist jade"),
                 Left = 18,
                 Top = 300,
                 AutoSize = true,
                 Checked = _controller.Settings.AcrylicBlur
             };
+            _acrylicBlur.Click += (s,e) =>
+            {
+                if (!_acrylicBlur.Checked) { SavePreference(_acrylicBlur); return; }
+                if (MessageBox.Show(this, UiText.T(
+                    "开启后，渐变和高光会增加绘制时的资源占用，尤其是在调整窗口大小时。继续开启吗？",
+                    "Glass highlights and gradients use more resources during redraws, especially when resizing. Enable enhanced glass?"),
+                    UiText.T("增强玻璃质感", "Enhanced glass"), MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Information) != DialogResult.Yes) { _acrylicBlur.Checked = false; return; }
+                SavePreference(_acrylicBlur);
+            };
             card.Controls.Add(_acrylicBlur);
 
-            var save = ActionButton(UiText.T("保存并应用", "Apply"), 140);
-            save.Left = 18;
-            save.Top = 338;
-            save.Click += (s, e) => ApplySettings();
-            card.Controls.Add(save);
+            foreach (var toggle in new[] { _bleEnabled, _minimizeTray, _showLinkPage })
+                toggle.Click += (s,e) => SavePreference((Control)s);
+            foreach (var field in new Control[] { _portInput, _receiveInput }) {
+                field.Validated += (s,e) => SavePreference((Control)s);
+                field.KeyDown += (s,e) => {
+                    if (e.KeyCode != Keys.Enter) return;
+                    e.SuppressKeyPress = true;
+                    SavePreference((Control)s);
+                };
+            }
 
             var restart = SmallButton(UiText.T("恢复默认设置", "Reset settings"), 130);
-            restart.Left = 170;
+            restart.Left = 18;
             restart.Top = 338;
             restart.Click += (s, e) =>
             {
@@ -2224,6 +2369,7 @@ namespace TapIsle
                 _controller.SaveSettings();
                 ApplyGlassStyle(false);
                 LoadSettingsToUi();
+                RefreshStartupState();
                 ApplyLinkVisibility();
                 RestartIfRunning(UiText.T("设置已恢复", "Settings reset"));
             };
@@ -2393,7 +2539,7 @@ namespace TapIsle
                 MinimizeBox = false,
                 MaximizeBox = false,
                 ShowInTaskbar = false,
-                ClientSize = new Size(470, 520),
+                ClientSize = new Size(470, 538),
                 BackColor = Bg,
                 Font = new Font("Microsoft YaHei UI", 9F),
                 AutoScaleMode = AutoScaleMode.Dpi,
@@ -2410,26 +2556,19 @@ namespace TapIsle
                     Top = 14
                 });
 
-                Image introImage = LoadSponsorImage("sponsor_intro.png");
-                var intro = new PictureBox
-                {
-                    Left = 125,
-                    Top = 54,
-                    Width = 220,
-                    Height = 220,
-                    SizeMode = PictureBoxSizeMode.Zoom,
-                    BackColor = Color.White,
-                    Image = introImage
-                };
-                if (introImage != null) form.Controls.Add(intro);
+                var blue = new FadePictureBox { Bounds = new Rectangle(91, 52, 126, 126),
+                    Picture = LoadSponsorImage("sponsor_intro.png", 320), Opacity = 0 };
+                var pearl = new FadePictureBox { Bounds = new Rectangle(253, 52, 126, 126),
+                    Picture = LoadSponsorImage("sponsor_pearl.png", 320), Opacity = 0 };
+                form.Controls.AddRange(new Control[] { blue, pearl });
 
                 var codes = new Panel
                 {
                     Left = 0,
-                    Top = 92,
+                    Top = 190,
                     Width = 470,
-                    Height = 270,
-                    Visible = introImage == null
+                    Height = 226,
+                    BackColor = Theme.Surface
                 };
                 var wxLabel = new Label
                 {
@@ -2440,7 +2579,7 @@ namespace TapIsle
                     Height = 22,
                     TextAlign = ContentAlignment.MiddleCenter,
                     ForeColor = Muted,
-                    Visible = introImage == null
+                    Visible = true
                 };
                 var aliLabel = new Label
                 {
@@ -2451,7 +2590,7 @@ namespace TapIsle
                     Height = 22,
                     TextAlign = ContentAlignment.MiddleCenter,
                     ForeColor = Muted,
-                    Visible = introImage == null
+                    Visible = true
                 };
                 var wxQr = new FadePictureBox
                 {
@@ -2459,7 +2598,7 @@ namespace TapIsle
                     Top = 8,
                     Width = 170,
                     Height = 170,
-                    Opacity = introImage == null ? 1f : 0f,
+                    Opacity = 0f,
                     Picture = LoadSponsorImage("sponsor_wechat.png")
                 };
                 var aliQr = new FadePictureBox
@@ -2468,7 +2607,7 @@ namespace TapIsle
                     Top = 8,
                     Width = 170,
                     Height = 170,
-                    Opacity = introImage == null ? 1f : 0f,
+                    Opacity = 0f,
                     Picture = LoadSponsorImage("sponsor_alipay.png")
                 };
                 codes.Controls.Add(wxLabel);
@@ -2483,16 +2622,16 @@ namespace TapIsle
                     ForeColor = Muted,
                     AutoSize = false,
                     Left = 22,
-                    Top = 372,
+                    Top = 421,
                     Width = 426,
-                    Height = 44
+                    Height = 60
                 });
 
-                var close = new Button
+                var close = new SoftButton
                 {
                     Text = UiText.T("关闭", "Close"),
                     Left = 368,
-                    Top = 468,
+                    Top = 489,
                     Width = 80,
                     Height = 30,
                     FlatStyle = FlatStyle.Flat,
@@ -2505,75 +2644,31 @@ namespace TapIsle
                 form.AcceptButton = close;
                 form.CancelButton = close;
 
-                Timer delay = null;
-                Timer shrink = null;
-                Timer fade = null;
-                if (introImage != null)
+                Theme.Apply(form);
+                using (var animation = new Timer { Interval = 16 })
                 {
-                    var from = intro.Bounds;
-                    var to = new Rectangle(378, 10, 70, 70);
-                    long started = 0;
-                    shrink = new Timer { Interval = 16 };
-                    Action startFade = () =>
-                    {
-                        codes.Visible = true;
-                        long fadeStarted = Environment.TickCount;
-                        fade = new Timer { Interval = 30 };
-                        fade.Tick += (s, e) =>
-                        {
-                            float progress = (float)Math.Min(1.0, (Environment.TickCount - fadeStarted) / 460.0);
-                            float eased = progress * progress * (3f - 2f * progress);
-                            wxQr.Opacity = eased;
-                            aliQr.Opacity = eased;
-                            wxQr.Invalidate();
-                            aliQr.Invalidate();
-                            if (progress >= 1f)
-                            {
-                                fade.Stop();
-                                wxLabel.Visible = true;
-                                aliLabel.Visible = true;
-                            }
-                        };
-                        fade.Start();
-                    };
-                    shrink.Tick += (s, e) =>
-                    {
-                        double t = Math.Min(1.0, (Environment.TickCount - started) / 620.0);
-                        double k = t < 0.5 ? 2 * t * t : 1 - Math.Pow(-2 * t + 2, 2) / 2; // easeInOutQuad
-                        intro.Bounds = new Rectangle(
-                            (int)Math.Round(from.Left + (to.Left - from.Left) * k),
-                            (int)Math.Round(from.Top + (to.Top - from.Top) * k),
-                            (int)Math.Round(from.Width + (to.Width - from.Width) * k),
-                            (int)Math.Round(from.Height + (to.Height - from.Height) * k));
-                        if (t >= 1.0)
-                        {
-                            shrink.Stop();
-                            startFade();
+                    var clock = new Stopwatch();
+                    void Frame() {
+                        double ms = SystemInformation.IsMenuAnimationEnabled ? clock.Elapsed.TotalMilliseconds : 600;
+                        foreach (var image in new[] { blue, pearl, wxQr, aliQr }) {
+                            double delay = image == blue ? 0 : image == pearl ? 65 : 125;
+                            image.Opacity = (float)(1 - Math.Pow(1 - Math.Min(1, Math.Max(0, ms-delay)/300), 3));
+                            image.Invalidate();
                         }
-                    };
-                    delay = new Timer { Interval = 1000 };
-                    delay.Tick += (s, e) =>
-                    {
-                        delay.Stop();
-                        started = Environment.TickCount;
-                        shrink.Start();
-                    };
-                    delay.Start();
+                        if (ms >= 425) animation.Stop();
+                    }
+                    animation.Tick += (s,e) => Frame();
+                    form.Shown += (s,e) => { clock.Start(); animation.Start(); Frame(); };
+                    try { form.ShowDialog(this); }
+                    finally {
+                        animation.Stop();
+                        foreach (var image in new[] { blue, pearl, wxQr, aliQr }) image.Picture?.Dispose();
+                    }
                 }
-                form.FormClosed += (s, e) =>
-                {
-                    try { if (delay != null) delay.Dispose(); } catch { }
-                    try { if (shrink != null) shrink.Dispose(); } catch { }
-                    try { if (fade != null) fade.Dispose(); } catch { }
-                    try { if (intro.Image != null) intro.Image.Dispose(); } catch { }
-                    try { if (wxQr.Picture != null) wxQr.Picture.Dispose(); } catch { }
-                    try { if (aliQr.Picture != null) aliQr.Picture.Dispose(); } catch { }
-                };
-                form.ShowDialog(this);
             }
         }
 
-        private static Image LoadSponsorImage(string fileName)
+        private static Image LoadSponsorImage(string fileName, int preview = 0)
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             foreach (string dir in new[] { System.IO.Path.Combine(baseDir, "assets"), baseDir })
@@ -2581,7 +2676,9 @@ namespace TapIsle
                 try
                 {
                     string path = System.IO.Path.Combine(dir, fileName);
-                    if (System.IO.File.Exists(path)) return new Bitmap(path);
+                    if (!System.IO.File.Exists(path)) continue;
+                    if (preview == 0) return new Bitmap(path);
+                    using (var full = new Bitmap(path)) return new Bitmap(full, preview, preview);
                 }
                 catch { }
             }
@@ -2680,18 +2777,45 @@ namespace TapIsle
 
         private sealed class SingleLineTitle : Label
         {
+            private GlassSpring arrival;
+            private int direction;
+            public void ShowTitle(string title, int step)
+            {
+                if(Text==title)return;
+                Text=title;
+                if(step==0 || !GlassSpring.Enabled || !IsHandleCreated)return;
+                if(arrival==null)arrival=new GlassSpring(this,21);
+                direction=Math.Sign(step);
+                arrival.Snap(1);
+                arrival.To(0);
+                Invalidate();
+            }
             private const TextFormatFlags Flags = TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
             public int LineWidth { get { return TextRenderer.MeasureText(Text, Font, Size.Empty, Flags).Width + 6; } }
             protected override void OnPaint(PaintEventArgs e)
             {
                 base.OnPaintBackground(e);
-                TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor, Flags | TextFormatFlags.PreserveGraphicsClipping);
+                var bounds=ClientRectangle;
+                var ink=ForeColor;
+                if(Theme.StrongGlass && arrival!=null && arrival.Moving){
+                    bounds.Y+=(int)Math.Round(direction*arrival.Value*Font.Height*.53f);
+                    ink=Theme.Mix(ink,Theme.ChromeStrong,.66f*arrival.Value);
+                }
+                TextRenderer.DrawText(e.Graphics,Text,Font,bounds,ink,Flags | TextFormatFlags.PreserveGraphicsClipping);
             }
         }
 
-        private sealed class SlideCheck : CheckBox
+        internal sealed class SlideCheck : CheckBox
         {
-            public SlideCheck() { DoubleBuffered = true; Cursor = Cursors.Hand; }
+            private readonly GlassSpring thumb;
+            public SlideCheck() {
+                DoubleBuffered = true; Cursor = Cursors.Hand;
+                thumb=new GlassSpring(this,27,()=>Invalidate(new Rectangle(0,0,Height*2,Height)));
+            }
+            protected override void OnCheckedChanged(EventArgs e){
+                thumb?.To(Checked?1:0);
+                base.OnCheckedChanged(e);
+            }
             public override Size GetPreferredSize(Size proposed) {
                 return new Size(TextRenderer.MeasureText(Text,Font).Width + Font.Height*3 + 10, Font.Height + 6);
             }
@@ -2703,10 +2827,12 @@ namespace TapIsle
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 int h = Math.Max(12,Height-5);
                 var track = new Rectangle(1,2,h*2,h);
-                using(var path=RoundedPath(track,h/2))
-                using(var b=new SolidBrush(Checked ? Accent : Color.FromArgb(182,198,219)))
-                    g.FillPath(b,path);
-                g.FillEllipse(Brushes.White,Checked ? track.Right-h+2 : 3,4,h-4,h-4);
+                if(Theme.StrongGlass)DrawGlassToggle(g,track,thumb.Moving?thumb.Value:(Checked?1:0),false);
+                else {
+                    using(var path=RoundedPath(track,h/2))
+                    using(var b=new SolidBrush(Checked ? Accent : Color.FromArgb(182,198,219)))g.FillPath(b,path);
+                    g.FillEllipse(Brushes.White,Checked ? track.Right-h+2 : 3,4,h-4,h-4);
+                }
                 int x = track.Right+Font.Height/2;
                 TextRenderer.DrawText(g,Text,Font,new Rectangle(x,0,Width-x,Height),Enabled ? TextColor : Muted,
                     TextFormatFlags.PreserveGraphicsClipping|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix);
@@ -2714,10 +2840,92 @@ namespace TapIsle
             }
         }
 
-        private sealed class SoftButton : Button
+        internal sealed class SoftButton : Button
         {
             public string Glyph;
-            public SoftButton() { DoubleBuffered=true; }
+            private readonly GlassSpring hover,press,light;
+            public SoftButton() {
+                FlatStyle=FlatStyle.Flat; FlatAppearance.BorderSize=0;
+                BackColor=Theme.ButtonFace; ForeColor=Theme.Text; Cursor=Cursors.Hand;
+                FlatAppearance.MouseOverBackColor=Theme.NavActive;
+                DoubleBuffered=true;
+                hover=new GlassSpring(this,23);
+                press=new GlassSpring(this,32);
+                light=new GlassSpring(this,31);
+                light.Snap(.5f);
+            }
+            protected override void OnMouseEnter(EventArgs e){
+                base.OnMouseEnter(e);
+                hover.To(Enabled?1:0);
+            }
+            protected override void OnMouseMove(MouseEventArgs e){
+                base.OnMouseMove(e);
+                if(Theme.StrongGlass && Width>0)light.To(Math.Max(0,Math.Min(1,e.X/(float)Width)));
+            }
+            protected override void OnMouseLeave(EventArgs e){
+                base.OnMouseLeave(e);
+                hover.To(0);
+                light.To(.5f);
+            }
+            protected override void OnMouseDown(MouseEventArgs e){
+                if(e.Button==MouseButtons.Left && Glyph!=null && Parent is GlassSidebar sidebar){
+                    sidebar.Press(this,new Point(Left+e.X,Top+e.Y));
+                    return;
+                }
+                if(e.Button==MouseButtons.Left)press.To(1);
+                base.OnMouseDown(e);
+            }
+            protected override void OnMouseCaptureChanged(EventArgs e){
+                if(!Capture)press.To(0);
+                base.OnMouseCaptureChanged(e);
+            }
+            protected override void OnMouseUp(MouseEventArgs e){
+                press.To(0);
+                base.OnMouseUp(e);
+            }
+            protected override void OnClick(EventArgs e){
+                if(GlassSpring.Enabled){
+                    press.Snap(Math.Max(.74f,press.Value));
+                    press.To(0);
+                    Invalidate();
+                }
+                base.OnClick(e);
+            }
+            private Color PaintGlassButton(Graphics g,Rectangle box)
+            {
+                float hot=Enabled?Math.Max(0,hover.Value):0;
+                float push=Math.Max(0,press.Value);
+                bool primary=BackColor==Accent;
+                bool nav=Glyph!=null && Parent is GlassSidebar;
+                if(nav){
+                    ((GlassSidebar)Parent).Lens(g,Left,Top);
+                    if(hot<.005f && push<.005f)return ForeColor;
+                }
+                int inset=Math.Max(0,(int)Math.Round(1.5f-hot*1.5f+push*Height*.08f));
+                box.Inflate(-inset,-inset);
+                if(box.Width<4 || box.Height<4)return ForeColor;
+                Color fill=primary?Color.FromArgb(116,230,199):BackColor;
+                if(nav){
+                    // Leave the sliding selection visible under a separate hover reflection.
+                    using(var shape=RoundedPath(box,box.Height/2))
+                    using(var shine=new LinearGradientBrush(box,
+                        Color.FromArgb((int)(hot*72),Color.White),
+                        Color.FromArgb((int)(hot*78+push*60),111,226,196),70f))
+                        g.FillPath(shine,shape);
+                }else{
+                    fill=Theme.Mix(fill,primary?Color.FromArgb(73,220,188):Theme.NavActive,hot*.68f);
+                    fill=Theme.Mix(fill,Color.FromArgb(35,170,145),push*.21f);
+                    using(var shape=RoundedPath(box,box.Height/2)){
+                        var shadow=g.Save();
+                        g.TranslateTransform(0,1+hot);
+                        using(var shade=new SolidBrush(Color.FromArgb((int)(22+hot*14),57,102,89)))
+                            g.FillPath(shade,shape);
+                        g.Restore(shadow);
+                        Theme.PaintLens(g,box,shape,fill,primary,light.Value,hot*.68f+push*.3f);
+                    }
+                }
+                return primary?Color.FromArgb(5,67,60):ForeColor;
+            }
             protected override void OnPaint(PaintEventArgs e) {
                 var g=e.Graphics;
                 g.SmoothingMode=SmoothingMode.AntiAlias;
@@ -2735,25 +2943,34 @@ namespace TapIsle
                 var box=ClientRectangle;
                 if(box.Width<4 || box.Height<4)return;
                 box.Inflate(-1,-1);
-                var fill=BackColor;
-                if(Enabled && ClientRectangle.Contains(PointToClient(Cursor.Position))){
-                    if(!FlatAppearance.MouseOverBackColor.IsEmpty) fill=FlatAppearance.MouseOverBackColor;
-                    if(Capture) fill=ControlPaint.Dark(fill,.08f);
+                Color ink=ForeColor;
+                if(Theme.StrongGlass) ink=PaintGlassButton(g,box);
+                else{
+                    var fill=BackColor;
+                    if(Enabled && ClientRectangle.Contains(PointToClient(Cursor.Position))){
+                        if(!FlatAppearance.MouseOverBackColor.IsEmpty) fill=FlatAppearance.MouseOverBackColor;
+                        if(Capture) fill=ControlPaint.Dark(fill,.08f);
+                    }
+                    using(var p=RoundedPath(box,Math.Min(11,box.Height/3)))
+                    using(var b=new SolidBrush(fill))g.FillPath(b,p);
                 }
-                using(var p=RoundedPath(box,Math.Min(11,box.Height/3)))
-                using(var b=new SolidBrush(fill)) g.FillPath(b,p);
-                var ink=Enabled ? ForeColor : Muted;
+                PaintContent(g,box,ink);
+                if(Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g,box);
+            }
+            internal void PaintContent(Graphics g,Rectangle box,Color ink)
+            {
+                if(!Enabled) ink=Muted;
                 var flags=TextFormatFlags.PreserveGraphicsClipping|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix;
                 if(Glyph!=null){
                     using(var iconFont=new Font("Segoe MDL2 Assets",12f))
-                        TextRenderer.DrawText(g,Glyph,iconFont,new Rectangle(0,0,Height,Height),ink,flags|TextFormatFlags.HorizontalCenter);
+                        TextRenderer.DrawText(g,Glyph,iconFont,new Rectangle(box.Left-1,box.Top-1,Height,Height),ink,flags|TextFormatFlags.HorizontalCenter);
                     box.X+=Height; box.Width-=Height;
                 }else flags|=TextFormatFlags.HorizontalCenter;
                 int measured = TextRenderer.MeasureText(g,Text,Font,Size.Empty,flags).Width;
-                if (measured <= box.Width-6) TextRenderer.DrawText(g,Text,Font,box,ink,flags);
-                else using (var fitted = new Font(Font.FontFamily,Math.Max(7f,Font.SizeInPoints*(box.Width-6)/Math.Max(1,measured)),Font.Style))
+                int available=box.Width-(Theme.StrongGlass && Glyph==null ? Math.Min(22,box.Width/5) : 6);
+                if (measured <= available) TextRenderer.DrawText(g,Text,Font,box,ink,flags);
+                else using (var fitted = new Font(Font.FontFamily,Math.Max(7f,Font.SizeInPoints*available/Math.Max(1,measured)),Font.Style))
                     TextRenderer.DrawText(g,Text,fitted,box,ink,flags);
-                if(Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g,box);
             }
         }
 
@@ -2790,7 +3007,7 @@ namespace TapIsle
                 Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold)
             };
             button.FlatAppearance.BorderSize = 0;
-            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(24,74,204);
+            button.FlatAppearance.MouseOverBackColor = Theme.StrongGlass ? Color.FromArgb(27,68,61) : Color.FromArgb(24,74,204);
             return button;
         }
 
@@ -2868,13 +3085,14 @@ namespace TapIsle
                 {
                     int flexible = list.ClientSize.Width - list.Columns[0].Width - list.Columns[1].Width
                         - list.Columns[2].Width - list.Columns[4].Width - SystemInformation.VerticalScrollBarWidth - 4;
-                    list.Columns[3].Width = Math.Max(TextRenderer.MeasureText(UiText.T("打开应用或文件","Open app or file"), list.Font).Width + 22, flexible);
+                    int target = Math.Max(TextRenderer.MeasureText(UiText.T("打开应用或文件","Open app or file"), list.Font).Width + 22, flexible);
+                    if (list.Columns[3].Width != target) list.Columns[3].Width = target;
                     return;
                 }
                 int used = 0;
                 for (int i = 0; i < list.Columns.Count - 1; i++) used += list.Columns[i].Width;
                 int width = list.ClientSize.Width - used - 4;
-                if (width > 80) list.Columns[list.Columns.Count - 1].Width = width;
+                if (width > 80 && list.Columns[list.Columns.Count - 1].Width != width) list.Columns[list.Columns.Count - 1].Width = width;
             };
             return list;
         }
@@ -2901,27 +3119,38 @@ namespace TapIsle
             using (var bg = new SolidBrush(e.Item.Selected ? Theme.NavActive : e.Item.BackColor))
                 g.FillRectangle(bg, e.Bounds);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            int w = 46;
-            int h = 20;
+            int w = Math.Min(e.Bounds.Width - 8, Math.Max(46, (int)(g.DpiX * .44f)));
+            int h = Math.Min(e.Bounds.Height - 4, Math.Max(20, (int)(g.DpiY * .18f)));
+            if (w < 30 || h < 8) return;
             int x = e.Bounds.Left + Math.Max(4, (e.Bounds.Width - w) / 2);
             int y = e.Bounds.Top + Math.Max(0, (e.Bounds.Height - h) / 2);
             var track = new Rectangle(x, y, w, h);
+            if(Theme.StrongGlass){
+                float t=hotkeySwitch.Position(binding,on);
+                DrawGlassToggle(g,track,t,muted);
+                if(t>.08f && t<.92f)return;
+                using(var font=new Font("Microsoft YaHei UI",7F,FontStyle.Bold))
+                TextRenderer.DrawText(g,t>.5f?UiText.T("开","On"):UiText.T("关","Off"),font,
+                    new Rectangle(t>.5f?x+2:x+h,y,w-h-2,h),t>.5f?Color.White:TextColor,
+                    TextFormatFlags.PreserveGraphicsClipping|TextFormatFlags.NoPadding|TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter);
+                return;
+            }
             using (var path = RoundedPath(track, h / 2))
             using (var brush = new SolidBrush(on ? (muted ? InactiveInk : Accent) : muted ? InactiveBadge : Color.FromArgb(203, 213, 225)))
                 g.FillPath(brush, path);
-            int knob = 16;
+            int knob = h - 4;
             int knobX = on ? x + w - knob - 2 : x + 2;
             using (var knobBrush = new SolidBrush(Color.White))
                 g.FillEllipse(knobBrush, knobX, y + 2, knob, knob);
             using (var captionFont = new Font("Microsoft YaHei UI", 7F, FontStyle.Bold))
             TextRenderer.DrawText(g, on ? UiText.T("开", "On") : UiText.T("关", "Off"),
                 captionFont,
-                new Rectangle(on ? x + 3 : x + w - 18, y, 15, h),
+                new Rectangle(on ? x + 2 : x + h, y, w - h - 2, h),
                 on ? Color.White : Color.FromArgb(71, 85, 105),
                 TextFormatFlags.PreserveGraphicsClipping | TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
         }
 
-        private static GraphicsPath RoundedPath(Rectangle rect, int radius)
+        internal static GraphicsPath RoundedPath(Rectangle rect, int radius)
         {
             int d = Math.Max(2, radius * 2);
             var path = new GraphicsPath();
@@ -2994,6 +3223,8 @@ namespace TapIsle
             }
             // Global hotkeys are a local feature and must work even if the phone service failed.
             ApplyHotkeys();
+            _rulesEngine = new RuleEngine(this,_controller,ExecuteRule,RefreshRuleStatus);
+            _rulesEngine.Configure(true);
             if (!_startMinimized) { ShowChangelogIfNeeded(); CheckFirewallPermission(); }
             if (started && _startMinimized && _tray != null)
             {
@@ -3088,12 +3319,7 @@ namespace TapIsle
                 StringComparison.OrdinalIgnoreCase)) return;
             _controller.Settings.LastSeenVersion = Protocol.Version;
             _controller.SaveSettings();
-            MessageBox.Show(this,
-                UiText.T("TapIsle 已更新到 ", "TapIsle updated to ") + Protocol.Version + "\n\n"
-                + UiText.T("本次更新：\n", "Changes:\n")
-                + UiText.T("· 更名为 TapIsle · 键屿，保留现有配置和配对。\n", "· Welcome to TapIsle. Your settings and pairings are preserved.\n")
-                + UiText.T("· 改进登录启动状态、语言切换和英文排版。", "· Improved startup status, language switching and English layouts."),
-                UiText.T("TapIsle 更新内容", "What’s new"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+            using (var dialog = new ChangelogDialog()) dialog.ShowDialog(this);
         }
 
         private void OnFormResize(object sender, EventArgs e)
@@ -3141,6 +3367,7 @@ namespace TapIsle
 
         private void OnFormClosed(object sender, FormClosedEventArgs e)
         {
+            StopRuleEngine();
             _refresh.Stop();
             if (_pairRotateTimer != null) _pairRotateTimer.Stop();
             _refresh.Dispose();
@@ -3178,7 +3405,8 @@ namespace TapIsle
             if (index == 1 && !_controller.Settings.ShowLinkPage) return;
             var next = _pages[index];
             var host = (SurfaceHost)next.Parent;
-            bool freeze = host.IsHandleCreated && host.Visible && index != _currentPage;
+            int step=index-_currentPage;
+            bool freeze = host.IsHandleCreated && host.Visible && step!=0;
             if (freeze) host.SetPainting(false);
             host.SuspendLayout();
             try
@@ -3189,7 +3417,7 @@ namespace TapIsle
                 next.Visible = true;
                 for (int i = 0; i < _pages.Count; i++)
                     if (i != index) _pages[i].Visible = false;
-                _pageTitle.Text = _navButtons[index].Text;
+                _pageTitle.ShowTitle(_navButtons[index].Text,freeze?step:0);
             }
             finally { try { host.ResumeLayout(true); } finally { if (freeze) host.SetPainting(true); } }
             next.PerformLayout();
@@ -3206,6 +3434,7 @@ namespace TapIsle
                 _navButtons[i].FlatAppearance.MouseOverBackColor = selected ? Theme.NavActiveStrong : Theme.Background;
                 _navButtons[i].Font = selected ? _navFontBold : _navFontNormal;
             }
+            ((GlassSidebar)_navButtons[index].Parent).Follow(_navButtons[index],freeze);
         }
 
         private void ApplyLinkVisibility()
@@ -3274,7 +3503,10 @@ namespace TapIsle
                 else if (_controller.ApkShare != null && _controller.ApkShare.IsRunning)
                     _installLabel.Text = UiText.T("安装 APK：连接 Wi-Fi 后访问电脑 IP:", "APK: Connect to Wi-Fi and visit PC IP:") + ApkShareServer.Port;
                 else
-                    _installLabel.Text = UiText.T("安装 APK：把 TapIsle-android.apk 放到程序目录", "Put TapIsle-android.apk in the app folder.");
+                    _installLabel.Text = _controller.Settings.RequirePairing
+                        ? UiText.T("鼠标控制 · ", "Mouse · ") + Protocol.Version + UiText.T("   安卓或网页端打开「功能」", "   Open Tools on Android or web")
+                        : UiText.T("鼠标控制 · Beta   需开启配对并重新连接", "Mouse control · Beta   Enable pairing and reconnect");
+                _installLabel.Visible = _installLabel.Text.Length > 0;
                 _pairCodeLabel.Text = FormatPairCode(_controller.Settings.PairCode);
                 if ((_currentPage == 1 && Visible && WindowState != FormWindowState.Minimized) || !running) UpdatePairQr(ips);
                 _requirePairing.Checked = _controller.Settings.RequirePairing;
@@ -3293,7 +3525,7 @@ namespace TapIsle
             bool available = online && ips != null && ips.Count > 0 && _controller.Settings.ShowLinkPage;
             _refreshCode.Enabled = online;
             _qrNote.Text = !online ? UiText.T("服务未启动", "Service idle") : !available ? UiText.T("未找到局域网地址", "No local IP") :
-                web ? UiText.T("网页地址固定，配对码另输", "Web: enter code separately") : UiText.T("App 扫码连接 · 含配对码", "App: pairing code included");
+                web ? UiText.T("网址固定，需输入配对码", "Enter the code on the web") : UiText.T("App 扫码连接 · 含配对码", "App: pairing code included");
             if (!available)
             {
                 _pairQrPayload = null;
@@ -3341,7 +3573,7 @@ namespace TapIsle
         private void OnPeersChanged()
         {
             if (IsDisposed) return;
-            try { BeginInvoke(new Action(RefreshState)); } catch { }
+            try { BeginInvoke(new Action(()=>{_rulesEngine?.PeersChanged();RefreshState();})); } catch { }
         }
 
         private readonly Queue<string> _pendingLogs = new Queue<string>();
@@ -3436,7 +3668,7 @@ namespace TapIsle
                             _tray.ShowBalloonTip(1600, UiText.T("文件接收成功", "File received"), peer + UiText.T(" 发送了 ", " sent ") + Path.GetFileName(path), ToolTipIcon.Info);
                     }
                     catch { }
-                    try { Process.Start("explorer.exe", "/select,\"" + path + "\""); } catch { }
+                    ReceivedFolder.Reveal(path);
                 }));
             }
             catch { }
@@ -3744,7 +3976,38 @@ namespace TapIsle
             }
         }
 
+        private const string ReleasePage = "https://github.com/Sandy2157/TapIsle/releases/";
+
         private static ReleaseInfo FetchLatestRelease(string url)
+        {
+            try { return FetchReleaseApi(url); }
+            catch (WebException ex) when (ex.Response is HttpWebResponse response &&
+                ((int)response.StatusCode == 403 || (int)response.StatusCode == 429))
+            {
+                response.Dispose();
+                // The public redirect contains only a tag. Never infer a trusted installer from it.
+                var request = (HttpWebRequest)WebRequest.Create(ReleasePage + "latest");
+                request.AllowAutoRedirect = false;
+                request.UserAgent = "TapIsle/" + Protocol.Version;
+                request.Timeout = request.ReadWriteTimeout = 10000;
+                using (var page = (HttpWebResponse)request.GetResponse())
+                    return ParseReleaseRedirect((int)page.StatusCode, page.Headers["Location"]);
+            }
+        }
+
+        private static ReleaseInfo ParseReleaseRedirect(int status, string location)
+        {
+            if (status < 300 || status >= 400 || location == null ||
+                !location.StartsWith(ReleasePage + "tag/", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException(UiText.T("无法确认 GitHub 最新版本，请稍后重试。", "Cannot verify the latest GitHub version. Try again later."));
+            string tag = location.Substring(ReleasePage.Length + 4);
+            return ParseRelease(new Dictionary<string,object> {
+                { "tag_name", tag },
+                { "body", UiText.T("GitHub 接口暂时限流，请打开官方发布页查看说明和下载。", "GitHub API rate limit reached. Open the release page for notes and downloads.") }
+            }, false);
+        }
+
+        private static ReleaseInfo FetchReleaseApi(string url)
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             var request = (HttpWebRequest)WebRequest.Create(url);
@@ -3767,7 +4030,7 @@ namespace TapIsle
 
         private static ReleaseInfo ParseRelease(Dictionary<string, object> obj, bool installed)
         {
-            const string repo = "https://github.com/Sandy2157/TapIsle/releases/";
+            const string repo = ReleasePage;
             string tag = Json.Str(obj, "tag_name") ?? "";
             Version version;
             if (!System.Text.RegularExpressions.Regex.IsMatch(tag, @"\A[vV]?[0-9]+(\.[0-9]+){1,3}\z") ||
@@ -3838,77 +4101,111 @@ namespace TapIsle
 
         private void ApplyGlassStyle(bool strong)
         {
+            Color oldText=TextColor, oldMuted=Muted, oldAccent=Accent, oldBackground=Bg, oldFace=Theme.ButtonFace;
             Theme.StrongGlass = strong;
+            Icon=strong ? _jadeBrand : _originalBrand;
+            if(_tray!=null)_tray.Icon=Icon;
             AcrylicEffects.Apply(this, strong);
             var chrome = strong ? Theme.ChromeStrong : Theme.Chrome;
             foreach (var panel in _chromePanels) panel.BackColor = chrome;
-            _pages[0].Parent.BackColor = strong ? Theme.BackdropTopStrong : Theme.Background;
-            for (int i = 0; i < _navButtons.Count; i++)
-                _navButtons[i].BackColor = i == _currentPage
-                    ? Theme.NavActive
-                    : chrome;
+            _pages[0].Parent.BackColor = strong ? Theme.BackdropTopStrong : Bg;
             foreach (var page in _pages)
             {
                 page.BackColor = _pages[0].Parent.BackColor;
                 page.Controls[0].BackColor = page.BackColor;
-                UpdateGlassPanels(page, strong);
             }
+
+            // Existing handles keep their assigned colours. Retint semantic roles only,
+            // preserving errors, status indicators, QR codes and transparent labels.
+            void Restyle(Control root)
+            {
+                foreach (Control child in root.Controls)
+                {
+                    if (child.ForeColor==oldText) child.ForeColor=TextColor;
+                    else if (child.ForeColor==oldMuted) child.ForeColor=Muted;
+                    else if (child.ForeColor==oldAccent) child.ForeColor=Accent;
+                    if (child is GlassPanel glass)
+                    {
+                        glass.FillTop = strong ? Theme.CardTopStrong : Theme.CardTop;
+                        glass.FillBottom = strong ? Theme.CardBottomStrong : Theme.CardBottom;
+                        glass.BorderColor = strong ? Theme.CardBorderStrong : Theme.CardBorder;
+                    }
+                    else if (child is SoftButton button && button.Glyph==null)
+                    {
+                        if (button.BackColor==oldAccent) button.BackColor=Accent;
+                        else if (button.BackColor==oldFace) button.BackColor=Theme.ButtonFace;
+                        button.FlatAppearance.MouseOverBackColor=button.BackColor==Accent
+                            ? (strong ? Color.FromArgb(27,68,61) : Color.FromArgb(24,74,204)) : Theme.NavActive;
+                    }
+                    else if (child is ListView || child is ListBox)
+                    {
+                        if (child.BackColor!=InactiveRow) child.BackColor=CardBg;
+                    }
+                    else if (child.BackColor==oldBackground) child.BackColor=Bg;
+                    else if (child is TextBoxBase || child is ComboBox || child is NumericUpDown) child.BackColor=Theme.Input;
+                    Restyle(child);
+                }
+            }
+            Restyle(this);
+            _search.BackColor=_search.Parent.BackColor;
+            for(int i=0;i<_navButtons.Count;i++)
+            {
+                var nav=_navButtons[i];
+                bool selected=i==_currentPage;
+                nav.BackColor=selected ? Theme.NavActive : chrome;
+                nav.ForeColor=selected ? Accent : Muted;
+                nav.FlatAppearance.MouseOverBackColor=selected ? Theme.NavActiveStrong : Bg;
+            }
+            var current=_navButtons[_currentPage];
+            ((GlassSidebar)current.Parent).Follow(current,false);
             Invalidate(true);
         }
 
-        private static void UpdateGlassPanels(Control root, bool strong)
+        private void SavePreference(Control field)
         {
-            foreach (Control child in root.Controls)
-            {
-                var glass = child as GlassPanel;
-                if (glass != null)
-                {
-                    glass.FillTop = strong ? Theme.CardTopStrong : Theme.CardTop;
-                    glass.FillBottom = strong ? Color.FromArgb(219, 236, 255) : Theme.CardBottom;
-                    glass.BorderColor = strong ? Theme.CardBorderStrong : Theme.CardBorder;
-                    glass.Invalidate();
-                }
-                var list = child as ListView;
-                if (list != null)
-                {
-                    list.BackColor = strong ? Color.FromArgb(246, 250, 255) : Color.White;
-                    list.Invalidate();
-                }
-                UpdateGlassPanels(child, strong);
+            var settings = _controller.Settings;
+            int port = settings.Port;
+            string folder = settings.ReceiveFolder;
+            bool ble = settings.BleEnabled, tray = settings.MinimizeToTray;
+            bool devices = settings.ShowLinkPage, glass = settings.AcrylicBlur;
+            string note = UiText.T("设置已保存", "Settings saved");
+            if (field == _portInput) settings.Port = (int)_portInput.Value;
+            if (field == _receiveInput) {
+                string requested = _receiveInput.Text.Trim();
+                if (requested == folder) return;
+                settings.ReceiveFolder = string.IsNullOrEmpty(requested) ? AppPaths.DefaultReceiveFolder : requested;
+                if (!settings.EnsureReceiveFolder()) settings.ReceiveFolder = folder;
+                _receiveInput.Text = settings.ReceiveFolder;
+                if (requested.Length > 0 && !string.Equals(requested,settings.ReceiveFolder,StringComparison.OrdinalIgnoreCase))
+                    note = UiText.T("接收目录不可写，已改用 ", "Folder unavailable. Using ") + settings.ReceiveFolder;
             }
-        }
-
-        private void ApplySettings()
-        {
-            bool portChanged = (int)_portInput.Value != _controller.Settings.Port;
-            bool bleChanged = _bleEnabled.Checked != _controller.Settings.BleEnabled;
-            _controller.Settings.Port = (int)_portInput.Value;
-            _controller.Settings.ReceiveFolder = string.IsNullOrWhiteSpace(_receiveInput.Text)
-                ? AppPaths.DefaultReceiveFolder : _receiveInput.Text.Trim();
-            _controller.Settings.AutoClipboardSync = false;
-            _controller.Settings.AutoClipboardPush = false;
-            _controller.Settings.BleEnabled = _bleEnabled.Checked;
-            _controller.Settings.MinimizeToTray = _minimizeTray.Checked;
-            _controller.Settings.ShowLinkPage = _showLinkPage.Checked;
-            SetLoginStartup();
-            bool glassChanged = _controller.Settings.AcrylicBlur != _acrylicBlur.Checked;
-            _controller.Settings.AcrylicBlur = _acrylicBlur.Checked;
-            _controller.SaveSettings();
-            if (glassChanged) ApplyGlassStyle(_controller.Settings.AcrylicBlur);
-            ApplyLinkVisibility();
-            RefreshState();
-            string receiveNote = null;
-            string requestedReceive = (_receiveInput.Text ?? "").Trim();
-            if (!string.Equals(requestedReceive, _controller.Settings.ReceiveFolder, StringComparison.OrdinalIgnoreCase))
-            {
-                _receiveInput.Text = _controller.Settings.ReceiveFolder;
-                receiveNote = UiText.T("原接收文件夹不可写，已改用 ", "Folder not writable. Using ") + _controller.Settings.ReceiveFolder;
+            if (field == _bleEnabled) settings.BleEnabled = _bleEnabled.Checked;
+            if (field == _minimizeTray) settings.MinimizeToTray = _minimizeTray.Checked;
+            if (field == _showLinkPage) settings.ShowLinkPage = _showLinkPage.Checked;
+            if (field == _acrylicBlur) settings.AcrylicBlur = _acrylicBlur.Checked;
+            if (field == _portInput && settings.Port == port) return;
+            if (!settings.TrySave()) {
+                settings.Port = port;
+                settings.ReceiveFolder = folder;
+                settings.BleEnabled = ble;
+                settings.MinimizeToTray = tray;
+                settings.ShowLinkPage = devices;
+                settings.AcrylicBlur = glass;
+                LoadSettingsToUi();
+                MessageBox.Show(this, UiText.T("设置保存失败，请检查配置目录权限。", "Cannot save settings. Check folder permissions."), "TapIsle");
+                return;
             }
-            if (bleChanged && _controller.IsRunning) _controller.RestartBle();
-            if (portChanged)
+            if (glass != settings.AcrylicBlur) ApplyGlassStyle(settings.AcrylicBlur);
+            if (devices != settings.ShowLinkPage) {
+                _controller.ApplyNetworkSetting();
+                ApplyLinkVisibility();
+            }
+            if (ble != settings.BleEnabled && _controller.IsRunning) _controller.RestartBle();
+            if (settings.Port != port) {
+                try { _controller.Server?.BroadcastConfig(); } catch (Exception ex) { Log.Warn(ex.Message); }
                 RestartIfRunning(UiText.T("端口已修改，服务已重启", "Port changed. Service restarted."));
-            else
-                SetTransientStatus(receiveNote ?? (bleChanged ? UiText.T("设置已保存，BLE 通道已更新", "Settings saved. BLE updated.") : UiText.T("设置已保存", "Settings saved")));
+            } else SetTransientStatus(note);
+            RefreshState();
         }
 
         private void RestartIfRunning(string status)
@@ -3986,7 +4283,7 @@ namespace TapIsle
                 using (var attributes = new ImageAttributes())
                 {
                     attributes.SetColorMatrix(matrix, ColorMatrixFlag.Default, ColorAdjustType.Bitmap);
-                    var destination = new Rectangle(0, 0, Width, Height);
+                    var destination = new Rectangle(0, (int)((1-Opacity)*Height*.12f), Width, Height);
                     e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
                     e.Graphics.DrawImage(Picture, destination, 0, 0, Picture.Width, Picture.Height,
                         GraphicsUnit.Pixel, attributes);
@@ -4039,8 +4336,8 @@ namespace TapIsle
                 Controls.Add(caption);
                 _box = new TextBox { Left = 18, Top = 42, Width = 480, Text = initial };
                 Controls.Add(_box);
-                var ok = new Button { Text = UiText.T("确定", "OK"), Left = 330, Top = 88, Width = 78, DialogResult = DialogResult.OK };
-                var cancel = new Button { Text = UiText.T("取消", "Cancel"), Left = 420, Top = 88, Width = 78, DialogResult = DialogResult.Cancel };
+                var ok = new SoftButton { Text = UiText.T("确定", "OK"), Left = 330, Top = 88, Width = 78, DialogResult = DialogResult.OK };
+                var cancel = new SoftButton { Text = UiText.T("取消", "Cancel"), Left = 420, Top = 88, Width = 78, DialogResult = DialogResult.Cancel };
                 Controls.Add(ok);
                 Controls.Add(cancel);
                 AcceptButton = ok;

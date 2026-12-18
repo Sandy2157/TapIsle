@@ -75,7 +75,7 @@ Write-Host '2/6 link resources'
     --manifest (Join-Path $src 'AndroidManifest.xml') `
     -R (Join-Path $build 'res.zip') --java (Join-Path $build 'gen') `
     --auto-add-overlay --min-sdk-version 26 --target-sdk-version 34 `
-    --version-code 18 --version-name 1.0.2
+    --version-code 28 --version-name 1.1.0
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed' }
 
 Write-Host '3/6 compile Java'

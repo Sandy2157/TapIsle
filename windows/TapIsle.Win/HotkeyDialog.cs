@@ -7,7 +7,7 @@ using TapIsle.Core;
 
 namespace TapIsle
 {
-    internal sealed class HotkeyDialog : Form
+    internal sealed partial class HotkeyDialog : Form
     {
         private readonly TextBox _label;
         private readonly TextBox _combo;
@@ -23,7 +23,21 @@ namespace TapIsle
         private bool _layingOut;
         private bool _loading = true;
         private readonly Dictionary<Panel, int> _moving = new Dictionary<Panel, int>();
-        private int Px(int value) => (int)Math.Round(value * _actions.DeviceDpi / 96.0);
+        // DeviceDpi can stay at 96 on .NET Framework even while GDI draws at 144.
+        private float _layoutDpi = 96f;
+        private int Px(int value) => (int)Math.Round(value * _layoutDpi / 96.0);
+        private static int PickerWidth(ComboBox pick)
+        {
+            int width = 0;
+            foreach (object item in pick.Items)
+                width = Math.Max(width, TextRenderer.MeasureText(pick.GetItemText(item), pick.Font).Width);
+            return width + SystemInformation.VerticalScrollBarWidth + 10;
+        }
+        private static void FitDropDown(object sender, EventArgs e)
+        {
+            var box = (ComboBox)sender;
+            box.DropDownWidth = Math.Max(box.Width, Math.Min(Screen.FromControl(box).WorkingArea.Width - 40, PickerWidth(box)));
+        }
         private int Step => Px(102);
         private int Inset => Px(8);
         private Point _dragStart;
@@ -47,6 +61,14 @@ namespace TapIsle
         public HotkeyDialog(HotkeyBinding existing, string defaultLabel, IList<HotkeyBinding> allHotkeys, IList<HotkeyGroup> groups)
             : this(existing,defaultLabel,allHotkeys,groups,null) {}
         public HotkeyDialog(HotkeyBinding existing, string defaultLabel, IList<HotkeyBinding> allHotkeys, IList<HotkeyGroup> groups, IList<AppEntry> apps)
+            : this(existing,defaultLabel,allHotkeys,groups,apps,null,null) {}
+
+        public HotkeyDialog(SmartRule rule,AppSettings settings)
+            : this(new HotkeyBinding { Label=rule.Label,Enabled=rule.Enabled,Actions=rule.Actions },null,
+                settings.Hotkeys,settings.Groups,settings.Apps,rule,settings) {}
+
+        private HotkeyDialog(HotkeyBinding existing, string defaultLabel, IList<HotkeyBinding> allHotkeys,
+            IList<HotkeyGroup> groups, IList<AppEntry> apps, SmartRule rule,AppSettings settings)
         {
             _apps = apps ?? new List<AppEntry>();
             _groups = groups ?? new List<HotkeyGroup>{new HotkeyGroup()};
@@ -60,6 +82,7 @@ namespace TapIsle
             if (_editing.Protected) _editing.Enabled = true;
             Text = existing == null ? UiText.T("添加快捷键", "New shortcut") : UiText.T("编辑快捷键", "Edit shortcut");
             StartPosition = FormStartPosition.CenterParent;
+            SuspendLayout();
             AutoScaleMode = AutoScaleMode.Dpi;
             AutoScaleDimensions = new SizeF(96F, 96F);
             FormBorderStyle = FormBorderStyle.Sizable;
@@ -69,7 +92,7 @@ namespace TapIsle
             ShowInTaskbar = false;
             ClientSize = new Size(760, 628);
             Font = new Font("Microsoft YaHei UI", 9F);
-            BackColor = Color.FromArgb(245, 247, 251);
+            BackColor = Theme.Background;
 
             var nameLabel = new Label { Text = UiText.T("名称", "Name"), Left = 20, Top = 14, AutoSize = true };
             Controls.Add(nameLabel);
@@ -80,15 +103,8 @@ namespace TapIsle
             Controls.Add(comboLabel);
             _combo = new TextBox { Left = 330, Top = 40, Width = 220, Text = _editing.Combo };
             Controls.Add(_combo);
-            var comboHint = new Label
-            {
-                Text = UiText.T("如 ctrl+alt+1", "e.g. Ctrl+Alt+1"),
-                Left = 560,
-                Top = 44,
-                Width = 120,
-                AutoSize = false,
-                ForeColor = Color.FromArgb(107, 114, 128)
-            };
+            var comboHint = KeyPicker(_combo);
+            comboHint.SetBounds(560,36,110,32);
             Controls.Add(comboHint);
 
             var actionTitle = new Label { Text = UiText.T("动作序列", "Actions"), Left = 20, Top = 89, AutoSize = true,
@@ -97,15 +113,16 @@ namespace TapIsle
             Controls.Add(_summary);
             Controls.Add(actionTitle);
 
-            _enabled = new CheckBox
+            _enabled = new MainForm.SlideCheck
             {
                 Text = UiText.T("启用", "On"),
-                Left = 644,
+                Left = 634, AutoSize = true,
                 Top = 91, Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Width = 90,
+                Width = 108,
                 Checked = _editing.Enabled
             };
             Controls.Add(_enabled);
+            _enabled.SizeChanged += (s,e) => _enabled.Left = ClientSize.Width - _enabled.Width - Px(22);
 
             _actions = new BufferedPanel
             {
@@ -118,7 +135,7 @@ namespace TapIsle
                 BackColor = Color.White,
                 BorderStyle = BorderStyle.None
             };
-            _actions.Resize += (s, e) => RelayoutActionCards();
+            _actions.ClientSizeChanged += (s, e) => RelayoutActionCards();
             Controls.Add(_actions);
 
             // Continuous auto-scroll while the pointer is held near an edge;
@@ -128,14 +145,14 @@ namespace TapIsle
             Disposed += (s, e) => { try { _dragScrollTimer.Stop(); _dragScrollTimer.Dispose(); } catch { } };
             Deactivate += (s, e) => FinishDrag();
 
-            var add = new Button { Text = UiText.T("＋ 添加动作", "+ Add action"), Left = 20, Top = 574, Width = 125, Height = 32 };
+            var add = new MainForm.SoftButton { Text = UiText.T("＋ 添加动作", "+ Add action"), Left = 20, Top = 574, Width = 132, Height = 32 };
             add.Click += (s, e) =>
             {
                 AddActionRow(new HotkeyAction());
                 _actions.ScrollControlIntoView(_actionCards.Last());
             };
             Controls.Add(add);
-            var preview = new Button { Text = UiText.T("预览流程", "Preview"), Left = 156, Top = 574, Width = 98, Height = 32 };
+            var preview = new MainForm.SoftButton { Text = UiText.T("预览流程", "Preview"), Left = 162, Top = 574, Width = 96, Height = 32 };
             preview.Click += (s,e) => PreviewFlow();
             Controls.Add(preview);
 
@@ -150,18 +167,18 @@ namespace TapIsle
             };
             Controls.Add(_status);
 
-            var ok = new Button { Text = UiText.T("保存", "Save"), Left = 566, Top = 574, Width = 80, Height = 32, DialogResult = DialogResult.None };
+            var ok = new MainForm.SoftButton { Text = UiText.T("保存", "Save"), Left = 566, Top = 574, Width = 80, Height = 32, DialogResult = DialogResult.None };
             ok.Click += (s, e) => Save();
             Controls.Add(ok);
 
-            var cancel = new Button { Text = UiText.T("取消", "Cancel"), Left = 658, Top = 574, Width = 80, Height = 32, DialogResult = DialogResult.Cancel };
+            var cancel = new MainForm.SoftButton { Text = UiText.T("取消", "Cancel"), Left = 658, Top = 574, Width = 80, Height = 32, DialogResult = DialogResult.Cancel };
             Controls.Add(cancel);
             AcceptButton = ok;
             CancelButton = cancel;
 
             var actions = _editing.Actions != null && _editing.Actions.Count > 0
                 ? _editing.Actions
-                : new List<HotkeyAction> { new HotkeyAction() };
+                : new List<HotkeyAction> { rule==null ? new HotkeyAction() : new HotkeyAction("notify","") };
             foreach (var action in actions)
                 AddActionRow(new HotkeyAction(action.Type, action.Arg));
             Theme.Apply(this);
@@ -176,10 +193,46 @@ namespace TapIsle
             add.ForeColor = Theme.Accent;
             ok.Anchor = cancel.Anchor = AnchorStyles.Right | AnchorStyles.Bottom;
             preview.Anchor = add.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+            void LayoutFooter()
+            {
+                if (WindowState == FormWindowState.Minimized) return;
+                int top = ClientSize.Height - Px(54);
+                cancel.SetBounds(ClientSize.Width - Px(102), top, Px(80), Px(32));
+                ok.SetBounds(cancel.Left - Px(92), top, Px(80), Px(32));
+                add.SetBounds(Px(20), top, Px(132), Px(32));
+                preview.SetBounds(Px(162), top, Px(96), Px(32));
+                _status.SetBounds(Px(268), top - Px(10), ok.Left - Px(276), Px(54));
+            }
+            Load += (s,e) => {
+                _layoutDpi = CurrentAutoScaleDimensions.Width;
+                var clicks = new FormClicks(this, target => {
+                    if (ActiveControl is TextBox field && field != target && field.Parent is RuleRow row && !target.CanSelect)
+                        row.NormalizeTime(field);
+                    if (target == _actions || !_actions.Contains(target)) SelectCard(null);
+                    else if (target.Parent is ActionPanel card) SelectCard(card);
+                });
+                Disposed += (sender,args) => clicks.Dispose();
+                LayoutFooter();
+                ClientSizeChanged += (sender, args) => {
+                    LayoutFooter();
+                    // AutoScroll may still have the previous card width after a resize.
+                    if (rule == null && _actions.HorizontalScroll.Visible) _actions.PerformLayout();
+                };
+                RelayoutActionCards();
+            };
+            DpiChanged += (s,e) => {
+                _layoutDpi = e.DeviceDpiNew;
+                BeginInvoke((Action)RelayoutActionCards);
+            };
             Shown += (s, e) => RelayoutActionCards();
             RelayoutActionCards();
             _status.ForeColor = Theme.Danger;
 
+            if(rule!=null)
+            {
+                comboLabel.Visible=_combo.Visible=comboHint.Visible=false;
+                BuildRuleFields(rule,settings,nameLabel,actionTitle);
+            }
             if (_editing.Protected)
             {
                 _label.ReadOnly = true;
@@ -189,6 +242,55 @@ namespace TapIsle
                 _actions.Enabled = false;
                 add.Enabled = false;
             }
+            ResumeLayout(true);
+            if (rule == null && AvailableHeight() < 628)
+                ClientSize = new Size(ClientSize.Width, (int)(Math.Max(430, AvailableHeight()) * CurrentAutoScaleDimensions.Height / 96f));
+        }
+
+        private int AvailableHeight() =>
+            (int)(Screen.FromControl(this).WorkingArea.Height * 96f / CurrentAutoScaleDimensions.Height) - 65;
+
+        private MainForm.SoftButton KeyPicker(TextBox field)
+        {
+            var button = new MainForm.SoftButton {
+                Name="keyPicker", Text=UiText.T("选键 ▾","Keys ▾"),
+                FlatStyle=FlatStyle.Flat, BackColor=Theme.ButtonFace, ForeColor=Theme.Accent,
+                Cursor=Cursors.Hand
+            };
+            button.FlatAppearance.BorderSize=0;
+            // WinForms still uses the dropdown handle after Closed returns.
+            ContextMenuStrip menu=null;
+            button.Disposed+=(s,e)=>menu?.Dispose();
+            button.Click+=(s,e)=>{
+                if(menu!=null){menu.Show(button,0,button.Height);return;}
+                menu=new ContextMenuStrip();
+                void Add(ToolStripItemCollection items,string caption,string key)
+                {
+                    items.Add(caption,null,(sender,args)=>{
+                        var parts=field.Text.Replace('＋','+').ToLowerInvariant().Split('+')
+                            .Select(p=>p.Trim()).TakeWhile(p=>p=="ctrl" || p=="control" || p=="shift" || p=="win" || p=="windows" || p=="alt")
+                            .ToList();
+                        parts.Add(key);
+                        field.Text=string.Join("+",parts);
+                        field.Focus();
+                        field.SelectionStart=field.TextLength;
+                    });
+                }
+                Add(menu.Items,"↑   Up","up");Add(menu.Items,"↓   Down","down");
+                Add(menu.Items,"←   Left","left");Add(menu.Items,"→   Right","right");
+                void Group(string title,IEnumerable<string> names)
+                {
+                    var group=new ToolStripMenuItem(title);
+                    foreach(var key in names) Add(group.DropDownItems,key,key.ToLowerInvariant());
+                    menu.Items.Add(group);
+                }
+                Group(UiText.T("导航与编辑","Navigation"),new[]{"Tab","Enter","Space","Esc","Backspace","Delete","Insert","Home","End","PageUp","PageDown","PrintScreen","Pause"});
+                Group(UiText.T("功能键","Function keys"),Enumerable.Range(1,24).Select(i=>"F"+i));
+                Group(UiText.T("数字小键盘（NumPad）","Numeric keypad (NumPad)"),Enumerable.Range(0,10).Select(i=>"NumPad"+i));
+                Group(UiText.T("符号键","Punctuation"),new[]{"Minus","Plus","Comma","Period","Slash","Semicolon","Quote","Backtick","LeftBracket","RightBracket"});
+                menu.Show(button,0,button.Height);
+            };
+            return button;
         }
 
         private void AddActionRow(HotkeyAction action)
@@ -197,7 +299,7 @@ namespace TapIsle
             {
                 Width = 600,
                 Height = 110,
-                BackColor = Color.White
+                BackColor = Theme.Surface
             };
 
             var grip = new Label
@@ -209,7 +311,7 @@ namespace TapIsle
                 Height = 36,
                 TextAlign = ContentAlignment.MiddleCenter,
                 Cursor = Cursors.SizeAll,
-                ForeColor = Color.FromArgb(148, 163, 184),
+                ForeColor = Theme.Muted,
                 Font = new Font("Microsoft YaHei UI", 12F)
             };
             card.Controls.Add(grip);
@@ -252,6 +354,7 @@ namespace TapIsle
             card.Controls.Add(command);
             var scope = new ComboBox {Name="scope",Visible=false,DropDownStyle=ComboBoxStyle.DropDownList,DropDownWidth=Px(220)};
             card.Controls.Add(scope);
+            foreach (var picker in new[] { type, scope, command }) picker.DropDown += FitDropDown;
             scope.Items.Add(UiText.T("整个分组", "Group"));
             foreach(var group in _groups) scope.Items.Add(UiText.T("组内 · ", "In · ")+group.Name);
             Action<string> fillTargets = desired => {
@@ -272,8 +375,9 @@ namespace TapIsle
 
             var arg = new TextBox { Left = 198, Top = 10, Width = 340, Text = action.Arg ?? "" };
             card.Controls.Add(arg);
+            card.Controls.Add(KeyPicker(arg));
 
-            var remove = new Button { Left = 530, Top = 8, Width = 62, Height = 32, Text = UiText.T("删除", "Delete") };
+            var remove = new MainForm.SoftButton { Left = 530, Top = 8, Width = 62, Height = 32, Text = UiText.T("删除", "Delete") };
             remove.Click += (s, e) =>
             {
                 int position = _actionCards.IndexOf(card);
@@ -291,8 +395,20 @@ namespace TapIsle
             card.Paint += (sender, ev) =>
             {
                 bool active = card == _selectedCard || (card == _dragCard && _dragging);
-                using (var pen = new Pen(active ? Theme.Accent : Theme.CardBorder, active ? 2 : 1))
-                    ev.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
+                if (card.Width < 32 || card.Height < 32) return;
+                var g = ev.Graphics;
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.Clear(Theme.Background);
+                var bounds = new Rectangle(1,1,card.Width-3,card.Height-3);
+                using (var path = MainForm.RoundedPath(bounds, Px(13)))
+                using (var face = new SolidBrush(Theme.Surface))
+                using (var pen = new Pen(active ? Theme.Accent : Theme.CardBorder, active ? 2 : 1)) {
+                    g.FillPath(face,path);
+                    g.DrawPath(pen,path);
+                }
+                using (var rail = MainForm.RoundedPath(new Rectangle(Px(6),Px(8),Px(52),card.Height-Px(16)),Px(10)))
+                using (var fill = new SolidBrush(active ? Theme.NavActive : Theme.ButtonFace))
+                    g.FillPath(fill,rail);
             };
 
             var hint = new Label
@@ -302,7 +418,7 @@ namespace TapIsle
                 Top = 52,
                 Width = 510,
                 Height = 34,
-                ForeColor = Color.FromArgb(107, 114, 128),
+                ForeColor = Theme.Muted,
                 Text = ActionCatalog.HintFor(action.Type ?? "key"),
                 Font = new Font("Microsoft YaHei UI", 8F)
             };
@@ -483,8 +599,8 @@ namespace TapIsle
             if (_selectedCard == card) return;
             var previous = _selectedCard;
             _selectedCard = card;
-            if (previous != null && !previous.IsDisposed) previous.Invalidate();
-            card?.Invalidate();
+            if (previous != null && !previous.IsDisposed) previous.Invalidate(true);
+            card?.Invalidate(true);
         }
 
         private sealed class BufferedPanel : Panel
@@ -502,7 +618,8 @@ namespace TapIsle
 
         private int ActionCardWidth()
         {
-            return Math.Max(Px(540), _actions.ClientSize.Width - 2 * Inset);
+            int bar = _actions.AutoScrollMinSize.Height > _actions.Height || _actions.VerticalScroll.Visible ? SystemInformation.VerticalScrollBarWidth : 0;
+            return Math.Max(Px(540), _actions.Width - bar - 2 * Inset);
         }
 
         private static void SetCardNumber(Panel card, int number)
@@ -619,7 +736,7 @@ namespace TapIsle
             var type = card.Controls.OfType<ComboBox>().First();
             var command = card.Controls.OfType<ComboBox>().ElementAt(1);
             var arg = card.Controls.OfType<TextBox>().Single();
-            var remove = card.Controls.OfType<Button>().Single();
+            var remove = card.Controls.OfType<Button>().Single(b=>b.Name!="keyPicker");
             string key = ActionCatalog.TypeKeys[type.SelectedIndex];
             bool custom = (key == "system" || key == "window" || key == "open_app") && command.SelectedIndex == command.Items.Count - 1;
             card.SuspendLayout();
@@ -628,23 +745,28 @@ namespace TapIsle
                 var seq = card.Controls["seq"];
                 seq.SetBounds(Px(6), Px(12), Px(52), Px(28));
                 seq.ForeColor = Theme.Accent;
-                seq.BackColor = Theme.NavActive;
+                seq.BackColor = Color.Transparent;
+                card.Controls["grip"].BackColor = Color.Transparent;
                 card.Controls["grip"].SetBounds(Px(6), Px(43), Px(52), Px(32));
-                type.SetBounds(Px(72), Px(15), Px(152), type.Height);
-                int left = type.Right + Px(14);
-                remove.SetBounds(width - Px(76), Px(11), Px(62), Px(32));
+                type.SetBounds(Px(68), Px(15), Math.Max(Px(164), PickerWidth(type)), type.Height);
+                int left = type.Right + Px(10);
+                int deleteWidth = Math.Max(Px(80), TextRenderer.MeasureText(remove.Text,remove.Font).Width + Px(16));
+                remove.SetBounds(width - Px(8) - deleteWidth, Px(11), deleteWidth, Px(32));
                 remove.ForeColor = Theme.Danger;
-                remove.BackColor = Color.White;
+                remove.BackColor = Theme.Mix(Theme.Surface, Theme.Danger, .06f);
+                remove.FlatAppearance.MouseOverBackColor = Theme.Mix(Theme.Surface, Theme.Danger, .14f);
                 int end = remove.Left - Px(12);
                 if(key.EndsWith("_hotkey")) {
                     var scope=card.Controls["scope"];
                     scope.SetBounds(left,type.Top,Math.Max(Px(80),(end-left)*45/100),scope.Height);
                     left=scope.Right+Px(8);
                 }
-                command.SetBounds(left, type.Top, custom ? Px(142) : end - left, command.Height);
-                command.DropDownWidth = Math.Max(command.Width, Px(240));
+                command.SetBounds(left, type.Top, custom ? Px(146) : end - left, command.Height);
                 int argLeft = custom ? command.Right + Px(10) : left;
-                arg.SetBounds(argLeft, type.Top, end - argLeft, arg.Height);
+                var picker=card.Controls["keyPicker"];
+                picker.Visible=key=="key";
+                picker.SetBounds(end-Px(84),remove.Top,Px(84),remove.Height);
+                arg.SetBounds(argLeft, type.Top, Math.Max(Px(30),(key=="key"?picker.Left-Px(8):end)-argLeft), arg.Height);
                 var hint = card.Controls["hint"];
                 hint.SetBounds(type.Left, Px(49), end - type.Left, Px(40));
                 hint.ForeColor = Theme.Muted;
@@ -659,7 +781,7 @@ namespace TapIsle
             try
             {
                 int count = _actionCards.Count;
-                _summary.Text = count + UiText.T(" 步    ·    单击选中，拖动排序    ·    Alt + ↑ / ↓ 移动选中步骤", " steps    ·    Click to select, drag or use Alt + ↑ / ↓ to reorder");
+                _summary.Text = count + UiText.T(" 步    ·    单击选中，拖动排序    ·    Alt + ↑ / ↓ 移动选中步骤", (count == 1 ? " step" : " steps") + "    ·    Select, then drag or use Alt + ↑ / ↓");
                 _actions.AutoScrollMinSize = new Size(0, Inset + count * Step);
                 int width = ActionCardWidth(), scroll = ScrollY();
                 _actions.SuspendLayout();
@@ -680,6 +802,19 @@ namespace TapIsle
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
+            // Use the current visual order, independent of the form's tab order after a drag.
+            if (!_dragging && _actions.Enabled && _selectedCard!=null && _selectedCard.Focused &&
+                (keyData==Keys.Up || keyData==Keys.Down))
+            {
+                int next = _actionCards.IndexOf(_selectedCard) + (keyData==Keys.Up ? -1 : 1);
+                if(next>=0 && next<_actionCards.Count){
+                    var target=_actionCards[next];
+                    target.Focus();
+                    SelectCard(target);
+                    _actions.ScrollControlIntoView(target);
+                }
+                return true;
+            }
             if (!_dragging && _actions.Enabled && (keyData == (Keys.Alt | Keys.Up) || keyData == (Keys.Alt | Keys.Down)))
             {
                 int from = _actionCards.IndexOf(_selectedCard);
@@ -691,8 +826,8 @@ namespace TapIsle
                         var card = _actionCards[from];
                         _actionCards.RemoveAt(from);
                         _actionCards.Insert(to, card);
-                        card.Focus();
                         RelayoutActionCards();
+                        card.Focus();
                         _actions.ScrollControlIntoView(card);
                     }
                     return true;
@@ -729,8 +864,8 @@ namespace TapIsle
                 var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14, 14, 14, 10) };
                 body.Controls.Add(box);
                 var bottom = new Panel { Dock = DockStyle.Bottom, Height = 48, Padding = new Padding(14, 8, 14, 8) };
-                var ok = new Button { Text = UiText.T("保存", "Save"), Dock = DockStyle.Right, Width = 86, DialogResult = DialogResult.OK };
-                var cancel = new Button { Text = UiText.T("取消", "Cancel"), Dock = DockStyle.Right, Width = 86, DialogResult = DialogResult.Cancel };
+                var ok = new MainForm.SoftButton { Text = UiText.T("保存", "Save"), Dock = DockStyle.Right, Width = 86, DialogResult = DialogResult.OK };
+                var cancel = new MainForm.SoftButton { Text = UiText.T("取消", "Cancel"), Dock = DockStyle.Right, Width = 86, DialogResult = DialogResult.Cancel };
                 bottom.Controls.Add(cancel);
                 bottom.Controls.Add(ok);
                 form.Controls.Add(body);
@@ -775,6 +910,7 @@ namespace TapIsle
                 viewer.Controls.Add(new TextBox { Multiline = true, ReadOnly = true, Dock = DockStyle.Fill,
                     BackColor = Color.White, ForeColor = Theme.Text, BorderStyle = BorderStyle.None,
                     ScrollBars = ScrollBars.Vertical, Text = string.Join(Environment.NewLine + Environment.NewLine, lines) });
+                Theme.Apply(viewer);
                 viewer.ShowDialog(this);
             }
         }
@@ -788,15 +924,15 @@ namespace TapIsle
                 _status.Text = UiText.T("请填写名称", "Enter a name.");
                 return;
             }
-            uint mods, key;
+            uint mods=0, key=0;
             string error;
-            if (string.Equals(_combo.Text.Trim(), "ctrl+alt+", StringComparison.OrdinalIgnoreCase))
+            if (_rule==null && string.Equals(_combo.Text.Trim(), "ctrl+alt+", StringComparison.OrdinalIgnoreCase))
             {
                 _status.Text = UiText.T("请补全快捷键，例如 ctrl+alt+1", "Enter a shortcut, e.g. Ctrl+Alt+1.");
                 _combo.Focus();
                 return;
             }
-            if (!HotkeyParser.TryParse(_combo.Text, out mods, out key, out error))
+            if (_rule==null && !HotkeyParser.TryParse(_combo.Text, out mods, out key, out error))
             {
                 _status.Text = error;
                 return;
@@ -846,6 +982,14 @@ namespace TapIsle
                 {
                     argValue = arg == null ? "" : arg.Text.Trim();
                 }
+                if (typeKey=="key") {
+                    if(!HotkeyParser.TryParse(argValue,out uint actionMods,out uint actionKey,out error)){
+                        _status.Text=error;
+                        arg.Focus();
+                        return;
+                    }
+                    argValue=HotkeyParser.Format(actionMods,actionKey);
+                }
                 int delay;
                 if (typeKey == "delay" && (!int.TryParse(argValue, out delay) || delay < 1 || delay > 60000))
                 {
@@ -865,6 +1009,7 @@ namespace TapIsle
                 _status.Text = UiText.T("至少添加一个动作", "Add an action first.");
                 return;
             }
+            if (_rule!=null) { SaveRule(label,list); return; }
             var result = new HotkeyBinding
             {
                 Id = string.IsNullOrWhiteSpace(_editing.Id) ? Guid.NewGuid().ToString("N") : _editing.Id,

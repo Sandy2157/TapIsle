@@ -116,6 +116,11 @@ public final class LinkService extends Service {
     private volatile DataOutputStream output;
     private volatile long lastReceived;
     private volatile String pcKeys = "[]";
+    private volatile boolean pointerEnabled, pointerNeedsPairing;
+    private volatile int pointerVersion;
+    private final Object pointerLock = new Object();
+    private int queuedPointers;
+    private PointerFrame pendingPointer;
     private volatile long snapshot;
     public String pcKeys(){ return pcKeys; }
 
@@ -449,6 +454,9 @@ public final class LinkService extends Service {
             throw new IOException(message);
         }
         if (!"hello_ok".equals(type)) throw new IOException(Lang.t("电脑返回了未知响应", "Unknown response from PC"));
+        pointerEnabled = reply.optBoolean("pointer", false);
+        pointerVersion = reply.optInt("pointerVersion",1);
+        pointerNeedsPairing = !reply.optBoolean("pairingRequired", true);
 
         String newToken = reply.optString("token", "");
         serverName = reply.optString("serverName", host);
@@ -558,6 +566,83 @@ public final class LinkService extends Service {
                 closeIfCurrent(activeSocket);
                 return;
             }
+        }
+    }
+
+    boolean canPoint() { return pointerEnabled && isConnected(); }
+    boolean needsPairing() { return pointerNeedsPairing; }
+
+    boolean smoothPointer() { return pointerVersion >= 2; }
+
+    // Combine adjacent samples only until the writer takes them. A button is an ordering barrier.
+    void pointer(String op, int x, int y) {
+        pointer(op,x,y,0);
+    }
+    void pointer(String op, int x, int y,long sampleMs) {
+        Socket current = socket;
+        if (current == null || !canPoint()) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        synchronized (pointerLock) {
+            PointerFrame last = pendingPointer;
+            boolean stream = "glide".equals(op) || "wheel".equals(op) || "move".equals(op) || "scroll".equals(op);
+            if (stream && last != null && last.session == current && last.op.equals(op) && now-last.when < 40) {
+                last.x += x; last.y += y; last.sampleMs=sampleMs;
+                return;
+            }
+            if (queuedPointers >= 12 && !"up".equals(op)) return;
+            PointerFrame frame = new PointerFrame(current,op,x,y,now);
+            frame.sampleMs=sampleMs;
+            pendingPointer = frame;
+            queuedPointers++;
+            try { sendExecutor.execute(frame); }
+            catch (java.util.concurrent.RejectedExecutionException stopped) { queuedPointers--; pendingPointer=null; }
+        }
+    }
+    // Only used under writeLock. Reuse ASCII storage for the high-frequency numeric frames.
+    private final StringBuilder pointerJson=new StringBuilder(128);
+    private final byte[] pointerBytes=new byte[128];
+    private void writeMotion(DataOutputStream out,boolean glide,int x,int y,long timestamp)throws IOException{
+        pointerJson.setLength(0);
+        pointerJson.append("{\"type\":\"pointer\",\"op\":\"").append(glide?"glide":"wheel")
+            .append("\",\"x\":").append(x).append(",\"y\":").append(y);
+        if(timestamp>0)pointerJson.append(",\"sampleMs\":").append(timestamp);
+        pointerJson.append('}');
+        int n=pointerJson.length();
+        for(int i=0;i<n;i++)pointerBytes[i]=(byte)pointerJson.charAt(i);
+        out.writeInt(n);
+        out.write(pointerBytes,0,n);
+        out.flush();
+    }
+    private final class PointerFrame implements Runnable {
+        final Socket session;
+        final String op;
+        final long when;
+        long sampleMs;
+        int x,y;
+        PointerFrame(Socket session,String op,int x,int y,long when){
+            this.session=session;this.op=op;this.x=x;this.y=y;this.when=when;
+        }
+        @Override public void run() {
+            try {
+                synchronized (writeLock) {
+                    synchronized (pointerLock) {
+                        if (pendingPointer==this) pendingPointer=null;
+                        queuedPointers--;
+                    }
+                    DataOutputStream stream=output;
+                    if (session!=socket || stream==null || !canPoint()) return;
+                    if (!"up".equals(op) && (!appVisible || android.os.SystemClock.elapsedRealtime()-when>100)) return;
+                    if("glide".equals(op)||"wheel".equals(op)){
+                        writeMotion(stream,"glide".equals(op),x,y,sampleMs);
+                        return;
+                    }
+                    JSONObject frame=Protocol.message("pointer");
+                    frame.put("op",op).put("x",x).put("y",y);
+                    if(sampleMs>0)frame.put("sampleMs",sampleMs);
+                    Protocol.write(stream,frame);
+                }
+            } catch(IOException failure){ closeIfCurrent(session); }
+            catch(org.json.JSONException impossible){ Log.w(TAG,"Pointer frame",impossible); }
         }
     }
 
@@ -1113,6 +1198,7 @@ public final class LinkService extends Service {
     }
 
     private synchronized void closeSocket() {
+        pointerEnabled = false;
         Socket s = socket;
         socket = null;
         input = null;

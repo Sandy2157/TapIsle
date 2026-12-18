@@ -14,7 +14,7 @@ namespace TapIsle.Core
         public const string DiscoveryProbe = "DESKLINK_DISCOVER_V1";
         public const int MaxFrame = 4 * 1024 * 1024;
         public const int MaxClipboardChars = 2 * 1024 * 1024;
-        public const string Version = "1.0.2";
+        public const string Version = "1.1.0";
 
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
 

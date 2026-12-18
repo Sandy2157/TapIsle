@@ -263,12 +263,17 @@ namespace TapIsle.Core
 
                 peer = new TcpPeer(client, deviceId, deviceName, remote);
                 peer.IsWeb = localWeb;
+                string webKey=localWeb ? Json.Str(hello,"webToken") : null;
+                bool pointerEnabled = _settings.RequirePairing && (!localWeb || WebSessions.IsValid(webKey,true));
                 peer.Closed += OnPeerClosed;
                 AddPeer(peer);
 
                 var ok = new Dictionary<string, object>
                 {
                     { "type", "hello_ok" },
+                    { "pointer", pointerEnabled },
+                    { "pointerVersion", 2 },
+                    { "pairingRequired", _settings.RequirePairing },
                     { "serverName", _settings.ServerName },
                     { "serverVersion", Protocol.Version },
                     { "port", _settings.Port },
@@ -301,8 +306,15 @@ namespace TapIsle.Core
                 {
                     var msg = await Protocol.ReadFrameAsync(peer.Stream, token).ConfigureAwait(false);
                     peer.LastSeenUtc = DateTime.UtcNow;
-                    _pairs.Touch(deviceId, remote);
                     string type = Json.Str(msg, "type");
+                    if (type == "pointer")
+                    {
+                        if (pointerEnabled && _settings.RequirePairing && (!localWeb || WebSessions.IsValid(webKey,true)))
+                            peer.Pointer.Apply(Json.Str(msg,"op"),Json.Int(msg,"x"),Json.Int(msg,"y"),Json.Long(msg,"sampleMs"));
+                        else peer.Pointer.Apply("up");
+                        continue;
+                    }
+                    _pairs.Touch(deviceId, remote);
                     if (type == "file_begin")
                     {
                         await ReceiveFileAsync(peer, msg, token).ConfigureAwait(false);

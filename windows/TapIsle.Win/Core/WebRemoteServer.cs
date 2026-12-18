@@ -276,7 +276,8 @@ namespace TapIsle.Core
             }
 
             string code = (Json.Str(obj, "code") ?? "").Trim();
-            bool ok = !_settings.RequirePairing || FixedTimeEquals(code, _settings.PairCode);
+            bool paired = _settings.RequirePairing;
+            bool ok = !paired || (code.Length==6 && FixedTimeEquals(code, _settings.PairCode));
             if (!ok)
             {
                 NoteLoginFailure(remote);
@@ -287,8 +288,8 @@ namespace TapIsle.Core
             }
 
             ClearLoginFailures(remote);
-            string session = WebSessions.Create();
-            if (_settings.RequirePairing)
+            string session = WebSessions.Create(paired);
+            if (paired)
             {
                 _settings.PairCode = AppSettings.NewPairCode();
                 try { _settings.Save(); } catch { }
@@ -418,16 +419,7 @@ namespace TapIsle.Core
                 return;
             }
             Log.Info(UiText.T("Web 端上传文件: ", "Web upload: ") + Path.GetFileName(target));
-            try
-            {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = "explorer.exe",
-                    Arguments = "/select,\"" + target + "\"",
-                    UseShellExecute = true
-                });
-            }
-            catch { }
+            if (QueryValue(query, "reveal") != "0") ReceivedFolder.Reveal(target);
             string json = "{\"ok\":true,\"name\":" + JsonQuote(Path.GetFileName(target)) + "}";
             await WriteJsonAsync(stream, json).ConfigureAwait(false);
         }
